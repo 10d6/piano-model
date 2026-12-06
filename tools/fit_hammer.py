@@ -31,6 +31,15 @@ from scipy.sparse import lil_matrix
 V_REF, X0, FS = 4.0, 0.12, 192000.0
 
 
+def strike_point(midi):
+    """Each key's strike point: tools/data/strike_fit.json (tools/fit_strike.py), else 0.12."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "strike_fit.json")
+    if not os.path.exists(p):
+        return X0
+    f = json.load(open(p))
+    return float(np.interp(midi, f["anchors"], f["x0"]))
+
+
 def strike_lib(build):
     lib = ctypes.CDLL(os.path.join(build, "libpiano_model_strike.so"))
     D = ctypes.c_double
@@ -49,7 +58,7 @@ class Model:
     def strike(self, k, r, a, p, v):
         nmax = int(k["n"].max())
         amp, st = np.zeros(nmax), np.zeros(4)
-        self.lib.pm_strike(k["f0"], k["B"], X0, r, a, p, v, FS, 16000.0, nmax, amp, st)
+        self.lib.pm_strike(k["f0"], k["B"], strike_point(k["midi"]), r, a, p, v, FS, 16000.0, nmax, amp, st)
         return 20 * np.log10(amp[k["n"] - 1] + 1e-30), st[0]
 
     @staticmethod
@@ -188,14 +197,14 @@ def main(research, build, out):
         f0 = 440.0 * 2 ** ((m - 69) / 12)
         p, la, lr = model.curves(g, t, np.log(hf.start_ratio(m, f0)))
         B = float(np.exp(np.interp(m, [21, 48, 96, 108], np.log([3e-4, 1.1e-4, 7e-3, 2e-2]))))
-        k = dict(f0=f0, B=B, n=np.arange(1, 3))
+        k = dict(f0=f0, B=B, n=np.arange(1, 3), midi=m)
         tc = [model.strike(k, np.exp(lr), np.exp(la), p, v)[1] * 1e3 for v in (vpp, vmf, V_REF)]
         curve.append(dict(midi=m, note=f"{names[m % 12]}{m // 12 - 1}", p=float(p), a=float(np.exp(la)),
                           r=float(np.exp(lr)), contact_ms=[round(x, 3) for x in tc]))
 
     res = dict(model="p = p0 + p1 t; log a = a0 + a1 t + a2 t^2; log r = log r_prior + r0 + r1 t; t = (midi - 60) / 24",
                coefficients=dict(zip(["p0", "p1", "a0", "a1", "a2", "r0", "r1"], [float(x) for x in g])),
-               x0=X0, v_ref=V_REF, speed_ratio_pp=float(np.median(df.v_pp) / V_REF),
+               x0=("per key, tools/data/strike_fit.json" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "strike_fit.json")) else X0), v_ref=V_REF, speed_ratio_pp=float(np.median(df.v_pp) / V_REF),
                speed_ratio_mf=float(np.median(df.v_mf) / V_REF),
                rms=float(np.sqrt(np.mean(df.rms ** 2))),
                keys=df.round(4).to_dict(orient="records"), curve=curve)

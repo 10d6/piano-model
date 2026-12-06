@@ -1,0 +1,227 @@
+// The soundboard: a generated modal plate, driven at the bridges, heard at two microphones.
+//
+// No grand's bridge admittance or board modes are open data (KB §4.1), so the board is generated
+// from published statistics (KB §4.2), not measured or recorded:
+//   - an orthotropic plate (stiffer along the grain and ribs than across), simply supported, on an
+//     elastic foundation (the rim, crown and the strings' down-bearing) that lifts its lowest mode
+//     to ≈ 85 Hz; its stiffness set so that it has the KB's modal density, ≈ 0.035 modes/Hz;
+//   - mass 10 kg (Ege's upright board 9 kg; a grand's is larger and ribbed);
+//   - loss factor ≈ 2 % per mode (1-3 %, seeded, KB §4.2);
+//   - modes up to fTop ≈ 1.1 kHz: above it the board's waves are confined between the ribs (KB
+//     §4.2), modal overlap passes 100 %, and Skudrzyk's mean value is enough: a smooth band whose
+//     level is the modal part's own mean, crossed over at fTop (the voices add each key's share of
+//     it to the output, Synth.cpp; this class gives the weights).
+// The strings drive it at nodes along the bass and treble bridges, the keys' knocks (Synth.cpp) at two
+// nodes by the keybed (the belly rail, near the board's keyboard edge); the outputs are the board's
+// velocity under two microphones (one over the bass strings, one over the treble, like Iowa's).
+// The board doesn't load the strings back: their bridge drain is fitted from their decays
+// (MODEL.md), and the board here is what that motion sounds like.
+//
+// Per mode the velocity response to a force impulse is (psi_drive psi_mic / M) e^{-sigma t} cos(w t),
+// with psi = 2 sin(m pi x / a) sin(n pi y / b) (modal mass M), run as a complex one-pole per mode.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstdint>
+
+namespace pm {
+
+inline constexpr int kBoardNodes = 10;      // drive points: 2 on the bass bridge, 6 on the treble, 2 at the keybed
+inline constexpr int kBoardMaxModes = 96;
+inline constexpr int kBassBridgeLastKey = 40;   // MIDI: keys up to E2 cross over to the bass bridge
+
+struct BoardParams {
+  double mass = 10.0;        // kg
+  double a = 1.55, b = 1.25; // m: plate (along the grain, across)
+  double anisotropy = 2.5;   // D along the grain / D across (ribs make it nearer isotropic than wood)
+  double fLift = 50.0;       // Hz: the foundation's lift (the lowest mode)
+  double density = 0.035;    // modes per Hz, asymptotic
+  double fTop = 1100.0;      // Hz: the modal part; the mean-value band above
+  double eta = 0.05;         // loss factor: the strung board (MODEL.md: the bare board 1-3 %, KB §4.2)
+  double etaSpread = 0.3;    // log-normal spread of eta across modes
+  bool modal = true;         // false: the mean-value band at every frequency (no modes, no crossover); setModal
+  uint32_t seed = 12345;
+};
+
+class Soundboard {
+ public:
+  void prepare(double sampleRate, const BoardParams& p = {}) {
+    sr_ = sampleRate;
+    p_ = p;
+    // the plate's modes at unit stiffness scale: f ∝ sqrt(Dx (m/a)^4 + 2H (mn/ab)^2 + Dy (n/b)^4)
+    struct M { double f; int m, n; };
+    M cand[40 * 40];
+    int nc = 0;
+    const double dx = std::sqrt(p.anisotropy), dy = 1.0 / dx, hh = 1.0;   // H = sqrt(Dx Dy)
+    for (int m = 1; m <= 40; ++m)
+      for (int n = 1; n <= 40; ++n) {
+        const double km = m / p.a, kn = n / p.b;
+        cand[nc++] = {std::sqrt(dx * km * km * km * km + 2 * hh * km * km * kn * kn + dy * kn * kn * kn * kn), m, n};
+      }
+    std::sort(cand, cand + nc, [](const M& x, const M& y) { return x.f < y.f; });
+    // scale the stiffness so the plate alone has `density` modes per Hz up to fTop
+    const int want = std::clamp(int(p.density * p.fTop + 0.5), 2, nc - 1);
+    const double scale = p.fTop / cand[want].f;
+    uint32_t rng = p.seed;
+    auto uniform = [&rng]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) * (1.0 / 16777216.0); };
+    nModes_ = 0;
+    for (int i = 0; i < nc && nModes_ < kBoardMaxModes; ++i) {
+      const double fp = cand[i].f * scale;
+      const double f = std::sqrt(fp * fp + p.fLift * p.fLift);   // the plate on its foundation
+      if (f >= p.fTop) break;
+      const double g = std::sqrt(-2 * std::log(uniform() + 1e-12)) * std::cos(2 * kPiB * uniform());
+      const double eta = p.eta * std::exp(p.etaSpread * g);
+      const double sigma = kPiB * f * eta;
+      const std::complex<double> pole = std::exp(std::complex<double>(-sigma, 2 * kPiB * f) / sr_);
+      pr_[nModes_] = pole.real();
+      pi_[nModes_] = pole.imag();
+      freq_[nModes_] = f;
+      sig_[nModes_] = sigma;
+      for (int s = 0; s < kBoardNodes; ++s)
+        drive_[s][nModes_] = shape(cand[i].m, cand[i].n, kNodeX[s], kNodeY[s]) / p.mass / sr_;
+      for (int c = 0; c < 2; ++c) mic_[c][nModes_] = shape(cand[i].m, cand[i].n, kMicX[c], kMicY[c]);
+      ++nModes_;
+    }
+    // the mean-value band above fTop: per node and microphone, the modal part's rms transfer over
+    // the top octave of the modal range, so the two meet at the same mean level
+    for (int s = 0; s < kBoardNodes; ++s)
+      for (int c = 0; c < 2; ++c) {
+        double e = 0;
+        const int G = 64;
+        for (int g = 0; g < G; ++g) {
+          const double f = p.fTop * (0.5 + 0.5 * (g + 0.5) / G);
+          const double v = std::abs(transfer(s, c, f));
+          e += v * v;
+        }
+        hi_[s][c] = std::sqrt(e / G);
+      }
+    // the crossover: 2nd-order Butterworth high-pass at fTop on the mean-value band
+    const double w = std::tan(kPiB * p.fTop / sr_), k = 1.0 / (1.0 + std::sqrt(2.0) * w + w * w);
+    hb0_ = k; hb1_ = -2 * k; hb2_ = k;
+    ha1_ = 2 * (w * w - 1) * k; ha2_ = (1 - std::sqrt(2.0) * w + w * w) * k;
+    clear();
+  }
+
+  // Resonant (the modes and the mean-value band above fTop) or smooth (the mean-value band at every
+  // frequency). Switching clears the modes, so a resonant board starts at rest.
+  void setModal(bool on) {
+    if (on != p_.modal) {
+      for (int m = 0; m < kBoardMaxModes; ++m) zr_[m] = zi_[m] = 0;
+      for (int c = 0; c < 2; ++c) hx1_[c] = hx2_[c] = hy1_[c] = hy2_[c] = 0;
+    }
+    p_.modal = on;
+  }
+  bool modal() const { return p_.modal; }
+
+  void clear() {
+    for (int m = 0; m < kBoardMaxModes; ++m) zr_[m] = zi_[m] = 0;
+    for (int c = 0; c < 2; ++c) hx1_[c] = hx2_[c] = hy1_[c] = hy2_[c] = 0;
+  }
+
+  // Where key (MIDI) drives the board: two neighbouring nodes on its bridge and their weights, and
+  // its share of the mean-value band at each microphone.
+  struct Coupling { int n0 = 0, n1 = 0; float w0 = 1, w1 = 0; float hi[2] = {0, 0}; };
+  Coupling coupling(int key) const {
+    Coupling c;
+    double pos;   // a fractional node index along the key's bridge
+    if (key <= kBassBridgeLastKey) pos = std::clamp((key - 21) / double(kBassBridgeLastKey - 21), 0.0, 1.0);
+    else pos = 2 + std::clamp((key - kBassBridgeLastKey - 1) / double(108 - kBassBridgeLastKey - 1), 0.0, 1.0) * 5;
+    c.n0 = std::min(int(pos), kTrebleLast);
+    c.n1 = std::min(c.n0 + 1, key <= kBassBridgeLastKey ? 1 : kTrebleLast);
+    c.w1 = float(pos - c.n0);
+    c.w0 = 1 - c.w1;
+    for (int m = 0; m < 2; ++m) c.hi[m] = float(c.w0 * hi_[c.n0][m] + c.w1 * hi_[c.n1][m]);
+    return c;
+  }
+
+  // Where key's knock enters: the keybed's two nodes, by its place along the keyboard.
+  Coupling keybed(int key) const {
+    Coupling c;
+    c.n0 = kBoardNodes - 2;
+    c.n1 = kBoardNodes - 1;
+    c.w1 = float(std::clamp((key - 21) / 87.0, 0.0, 1.0));
+    c.w0 = 1 - c.w1;
+    for (int m = 0; m < 2; ++m) c.hi[m] = float(c.w0 * hi_[c.n0][m] + c.w1 * hi_[c.n1][m]);
+    return c;
+  }
+
+  // n samples: forces (N) at each node in, the modal velocity (m/s) at each microphone added to
+  // outL/outR; hiL/hiR (the voices' mean-value band, in place) high-passed at fTop.
+  void process(const float* const* node, float* outL, float* outR, float* hiL, float* hiR, int n) {
+    for (int i = 0; i < n; ++i) {
+      double l = 0, r = 0;
+      double fs[kBoardNodes];
+      for (int s = 0; s < kBoardNodes; ++s) fs[s] = node[s][i];
+      for (int m = 0; m < (p_.modal ? nModes_ : 0); ++m) {
+        double in = 0;
+        for (int s = 0; s < kBoardNodes; ++s) in += drive_[s][m] * fs[s];
+        const double zr = pr_[m] * zr_[m] - pi_[m] * zi_[m] + in;
+        const double zi = pr_[m] * zi_[m] + pi_[m] * zr_[m];
+        zr_[m] = zr; zi_[m] = zi;
+        l += mic_[0][m] * zr;
+        r += mic_[1][m] * zr;
+      }
+      if (p_.modal) {
+        outL[i] += float(l + crossover(0, hiL[i]));
+        outR[i] += float(r + crossover(1, hiR[i]));
+      } else {
+        outL[i] += hiL[i];
+        outR[i] += hiR[i];
+      }
+    }
+  }
+
+  // The modal part's velocity at microphone c per newton at node s, at f (Hz): what process does.
+  std::complex<double> transfer(int s, int c, double f) const {
+    const std::complex<double> e = std::exp(std::complex<double>(0, -2 * kPiB * f / sr_));
+    std::complex<double> v = 0;
+    for (int m = 0; m < nModes_; ++m) {
+      const std::complex<double> p(pr_[m], pi_[m]);
+      v += drive_[s][m] * mic_[c][m] * 0.5 * (1.0 / (1.0 - p * e) + 1.0 / (1.0 - std::conj(p) * e));
+    }
+    return v;
+  }
+
+  int modes() const { return nModes_; }
+  double modeFreq(int m) const { return freq_[m]; }
+  double modeSigma(int m) const { return sig_[m]; }
+  double hiWeight(int s, int c) const { return hi_[s][c]; }
+  double energy() const {
+    double e = 0;
+    for (int m = 0; m < nModes_; ++m) e += zr_[m] * zr_[m] + zi_[m] * zi_[m];
+    return e;
+  }
+
+ private:
+  static constexpr double kPiB = 3.14159265358979323846;
+  static constexpr int kTrebleLast = 7;   // the treble bridge's last node
+  // drive nodes (fractions of a, b): the bass bridge near the board's far edge, the treble bridge
+  // a long curve across it; the microphones above the bass and the treble strings
+  static constexpr double kNodeX[kBoardNodes] = {0.80, 0.70, 0.62, 0.53, 0.44, 0.35, 0.27, 0.20, 0.09, 0.09};
+  static constexpr double kNodeY[kBoardNodes] = {0.22, 0.38, 0.30, 0.42, 0.53, 0.63, 0.72, 0.80, 0.25, 0.80};
+  static constexpr double kMicX[2] = {0.58, 0.33};
+  static constexpr double kMicY[2] = {0.31, 0.66};
+
+  double shape(int m, int n, double x, double y) const { return 2 * std::sin(m * kPiB * x) * std::sin(n * kPiB * y); }
+
+  double crossover(int c, double x) {
+    const double y = hb0_ * x + hb1_ * hx1_[c] + hb2_ * hx2_[c] - ha1_ * hy1_[c] - ha2_ * hy2_[c];
+    hx2_[c] = hx1_[c]; hx1_[c] = x; hy2_[c] = hy1_[c]; hy1_[c] = y;
+    return y;
+  }
+
+  double sr_ = 48000;
+  BoardParams p_;
+  int nModes_ = 0;
+  double pr_[kBoardMaxModes] = {}, pi_[kBoardMaxModes] = {}, freq_[kBoardMaxModes] = {}, sig_[kBoardMaxModes] = {};
+  double drive_[kBoardNodes][kBoardMaxModes] = {};   // psi at the node / M / sr: one sample's impulse
+  double mic_[2][kBoardMaxModes] = {};
+  double zr_[kBoardMaxModes] = {}, zi_[kBoardMaxModes] = {};
+  double hi_[kBoardNodes][2] = {};
+  double hb0_ = 1, hb1_ = 0, hb2_ = 0, ha1_ = 0, ha2_ = 0;
+  double hx1_[2] = {}, hx2_[2] = {}, hy1_[2] = {}, hy2_[2] = {};
+};
+
+}  // namespace pm

@@ -5,22 +5,26 @@ what comes next is [`PLAN.md`](PLAN.md). "KB" is instrument-research's
 [`docs/piano/piano_physical_modeling_kb.md`](https://github.com/10d6/instrument-research/blob/main/docs/piano/piano_physical_modeling_kb.md);
 "Iowa" is the University of Iowa MIS Steinway B it measures (KB §10).
 
-*Milestone 3 (December 2026): each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; scored against every Iowa key.*
+*Milestone 4 (December 2026): each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
 
 ## Signal path
 
 ```
 key velocity ─► hammer speed ─► mass on a power-law felt ─► 1–3 strings × 2 polarisations (modes)
-                                  (oversampled while near     │   ▲
-                                   the strings; uneven,        ▼   │ bridge admittance G + iX:
-                                   slightly tilted blow)     bridge ┘ drains the strings' summed motion
-                                                  dampers: + one loss on every mode after key-up
+       │                          (oversampled while near     │   ▲
+       │                           the strings; uneven,        ▼   │ bridge admittance G + iX:
+       │                           slightly tilted blow)     bridge ┘ drains the strings' summed motion
+       │                                          dampers: + one loss on every mode after key-up
+       │                                                       │ force at the key's place on its bridge
+       ▼                                                       ▼
+ key's knock (keybed) ── key-up: damper lands (bridge) ─► soundboard: smooth (mean value) or resonant
+                                                         (generated modes) ─► two microphones
                                                                │
-                                                     bridge's vertical motion ─► output
+                                              radiation (fitted high-pass and shelf) ─► room ─► out
 ```
 
-Not yet: the measured dampers (milestone 3), soundboard, radiation and stereo (4), pedal resonance
-(5), phantom partials (6).
+Not yet: pedal resonance and the damper's residual (milestone 5), phantom partials (6), the treble
+hammer's absolute brightness (below: *The board's path, and what it showed*).
 
 ## The strings (`src/model/PianoString.h`)
 
@@ -268,25 +272,121 @@ then something rings on at 20–30 dB/s; the synth's fall just continues. A grid
 the two polarisations (a felt gripping up-and-down harder than sideways, or the reverse) only imitates
 it by slowing the fast fall to 31–69 dB/s: the strings alone don't hold a residual that small and that
 weakly damped. Its likely carriers are the soundboard and the undamped strings and duplex segments the
-bridge drives (milestones 4–5); `tools/data/damper_fit.json` keeps the reasoning. The key's and
-damper's own noise needs the soundboard to radiate through, so it moves to milestone 4.
+bridge drives (milestones 4–5); `tools/data/damper_fit.json` keeps the reasoning. Looked for again at
+milestone 4, through the board: the table above is unchanged. The smooth board doesn't ring, and the
+resonant board's modes ring out at ≈ 200 dB/s near 150 Hz (a 5 % loss factor), far faster than the
+residual's 20–30 dB/s; the undamped strings and duplex segments (milestone 5) are what's left. The key's
+and damper's own noise is the knocks (below).
+
+## The soundboard (`src/model/Soundboard.h`)
+
+No grand's bridge admittance or board modes are open data (KB §4.1), so the board is **generated from
+published statistics** (KB §4.2), not measured: an orthotropic plate (stiffer along the grain and
+ribs, 2.5:1), simply supported, 1.55 × 1.25 m, 10 kg, on an elastic foundation (the rim, crown and
+down-bearing) that lifts its lowest mode; its stiffness set for the KB's modal density. It comes out
+at 39 modes from **62 Hz** to 1.1 kHz, **0.037 modes/Hz** above 500 Hz (KB: 0.01–0.05) and a mean
+mobility at the bridges of **1.6 × 10⁻³ s/kg** over 150–1000 Hz (Ege's upright: 1.3 × 10⁻³), with
+nothing tuned to get there. Above 1.1 kHz, where the board's waves run between the ribs and the modes
+overlap, Skudrzyk's mean value: a smooth band at the modal part's own mean level, crossed over at
+1.1 kHz. Keys drive it at nodes along the bass bridge (A0–E2) and the treble bridge, the knocks at
+two nodes by the keybed; two microphones hear its velocity, one over the bass strings and one over
+the treble (Iowa's pair). The board doesn't load the strings back: their bridge drain stays the one
+fitted to their decays.
+
+Two choices were made by measurement (`tools/measure_path.py`, below):
+
+- **The lowest mode.** The KB's ≈ 100 Hz is an upright's; with it the path left the bass's lowest
+  partials 12 dB loud. A scan of the foundation's lift (85, 70, 60, 45 Hz) settled the low end at
+  45–60 Hz: 50 Hz, a lowest mode of 62 Hz, plausible for a grand's larger board.
+- **The loss factor**: 5 %, for the strung board (the bare board's is 1–3 %, KB §4.2; with the frame
+  and strings Conklin measures the peaks ≈ 15 dB lower). At 2 % the board put single partials up to
+  28 dB loud where they fell on a mode (155 Hz on the 153 Hz mode). The path's cost fell slowly from
+  2 to 10 % (17.5 / 17.1 / 16.7 k).
+
+**Smooth or resonant** (the **Body** parameter): the score (below) shows the generated modes cost
+more than they add. A generated board can't put its peaks where the Iowa board has its own, and the
+ear model scores a peak in the wrong place against the recording. On every third key, level-matched:
+milestone 3 47.5 %, the resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
+46.7 %. So the default is **Smooth**: the board's mean value at every frequency, which is what the
+path below is fitted with. **Resonant** keeps the modes (and their ring after the strike and the
+knocks) for the owner to judge by ear; its path is the smooth one's, ≈ 1–2 dB off.
+
+## From the board to the microphones (`src/model/Radiation.h`, `tools/fit_path.py`)
+
+**`tools/measure_path.py`** renders every Iowa key at pp, mf and ff through the synth as it plays,
+measures both with instrument-research's `piano_partials.py` and gives, per partial, the recording's
+onset level less the synth's. That is the path the hammer fit cancels out (KB §10.12), now measured.
+At milestone 3, with the bridge force as the output, it was flat above ≈ 120 Hz to ±2 dB per octave,
+**20–35 dB down below 100 Hz** (the board radiates poorly there, KB §6), and per register ≈ 12 dB
+lower in the top two octaves.
+
+**`tools/fit_path.py`** fits it as a radiation filter (a Butterworth high-pass and a high shelf) and
+a gain per key (anchors every octave, smooth):
+
+- **The filter**: to the partials' summed power per octave band and key (loudness follows power; a
+  fit to the median partial left the bass 5 dB loud), robustly: a **97 Hz high-pass, 24 dB/octave**,
+  and a **−1.0 dB shelf above 3.1 kHz**. Every band then sits within ±2.6 dB of the recordings.
+- **The gain per key**: to each key's whole partial power (every partial through the filter, each
+  dynamic equally), with a curvature penalty: **−1.4 to +2.7 dB** along the keyboard. Each register's
+  power then matches to ≈ ±2 dB, the top four keys apart (+7 dB: few partials, and the treble hammer
+  below).
+- **The output gain** keeps the synth as loud as milestone 3's in the median key.
+
+### The path, and what it showed
+
+Sorted by **partial number** rather than frequency, the path found two errors at the source that no
+filter can take out:
+
+- **The strike point.** Iowa's own spectrum (the path with the synth's strike pattern added back)
+  is missing partial 8 from A0 to C4, as a strike at 0.12 gives, but partial 9–10 at C4–B4 and
+  ≈ 10.5 at C5–B5: **≈ 0.105 and 0.09** (1/9.5, 1/11; the treble set per piano, KB §3.2).
+  `tools/fit_strike.py` measures it (`tools/data/strike_measured.json`). **It isn't applied yet**:
+  alone it lowers the treble's fundamental against partials 3–6 by 1–2.5 dB, and the score in
+  C5–B6 fell (53 → 60 %), check_tone too (3.59 → 3.97 dB); the per-key table (`kStrikePoint`) and the
+  tools are ready for it, at 0.12 everywhere for now.
+- **The treble is too bright at the hammer**: from A4 up, partials 2–8 are 6–22 dB too strong against
+  the fundamental (worst C6–G♯6), an excess that follows the partial number, not the frequency. The
+  hammer fit pins the change of tone with dynamics, not the absolute spectrum, and the hammer above
+  E5 is extrapolated. The physical lever is the felt's own loss (Stulov's hysteresis, KB §2.2), which
+  darkens short treble contacts; fitted together with this path and the strike point, it is the
+  next step (PLAN.md).
+
+## Knocks (`tools/fit_knock.py`)
+
+Half-sine force pulses into the board, from momentum, nothing recorded:
+
+- **The key bottoming on the keybed** with the strike (KB §3.3), entering at the keybed nodes: the
+  key moving at the hammer's speed ÷ 5, × (speed / 4 m/s)^(e − 1) (the key eased down at soft
+  touches, struck at loud ones), its momentum's effective share through the keybed **35.8 g** and the
+  exponent **1.43**, fitted to the Iowa recordings from C6 up, where every partial is above 1 kHz and
+  what lies below 700 Hz in the first 80 ms is the knock and the board (less the room's floor).
+  0.5 ms (wood and hard felt: the recordings' attack is flat to rising up to 500 Hz). The fit's
+  spread between keys is ≈ 2×; it settles to within ≈ ±2 dB.
+- **The damper landing** at key-up (its landing time): a 25 g damper head at a free fall's
+  0.31 m/s (from 5 mm), not fitted, through the strings into the key's own bridge nodes; 2.3 ms (felt
+  on strings and rail, darker: KB §10.13's release noise falls 6 dB from 250 to 500 Hz). Keys above
+  the dampers knock at the keybed instead (the key on its rail, 0.15 m/s). Checked, by VCSL's own
+  method, against the Steinway B's key-and-damper noise against the partials in the 60 ms after
+  key-up (KB §10.13): −2.8 / −3.5 / −4.1 dB in F2–E3 / F3–E4 / F4–E5 against VCSL's +0.3 / −0.3 / +2.4,
+  and −3.2 / −5.6 / −8.7 without the knock. That measure notches only ±2 % of each partial, so it
+  counts each partial's own leakage from a 60 ms window as noise (most of it in the bass); it bounds
+  the knock rather than measures it, which is why the damper's speed isn't fitted to it.
+- **Key noise** (0–400 %) scales both.
+
+## Room
+
+synthkit's `dsp::Reverb` (API.md §8b) after the radiation: **Room** (mix, default 0: the dry,
+close-miked piano the recordings are), **Space** (Room, Chamber, Hall, Cathedral, Plate) and
+**Decay**. In a multi with the shared room on, the piano plays into it instead.
 
 ## Output
 
-The bridge's vertical motion (as a force) × 0.002 per newton: an ff C4 peaks near −16 dBFS, all 88
-keys under the pedal near −9 dBFS. Without a soundboard and radiation (milestone 4) the balance
-across the keyboard is the bridge's, not the recording's (peaks are set by the strike, so the bridge
-changed them by < 0.5 dB):
-
-| Key | Peak dBFS: pp / mf / ff | ff − pp | Iowa ff − pp (KB §10.5) |
-|---|---|---|---|
-| A0 | −42.1 / −30.1 / −21.0 | 21.1 | 21.8 (A0–A♭1) |
-| A2 | −38.3 / −24.5 / −15.1 | 23.2 | 22.8 (A2–A♭3) |
-| A4 | −43.8 / −27.1 / −16.2 | 27.5 | 23.9 (A4–A♭5) |
-| A6 | −52.1 / −34.2 / −22.1 | 30.0 | 31.3 (A5–A♭6) |
-
-The step from pp to ff comes out of the felt as the recordings have it. The loudest register is
-A2–A3 here and A4–A♭5 in the recordings; radiation is what's missing.
+Two microphones (left over the bass strings, right over the treble). The voices send their bridge
+force × the key's path gain into the board; the board's velocity at each microphone (m/s) through
+the radiation filter, × 3.04 to full scale (`kOutGain`, the median key as loud as milestone 3's).
+The board's mean value differs between the two points by ≈ ±3 dB per drive point, so each key sits
+a little to one side; Iowa's mics differ by up to ±15 dB on single keys with no consistent split
+(KB §6), which a point on a generated board can't reproduce.
 
 ## The score (`tools/score.py`)
 
@@ -303,30 +403,37 @@ synth at each recording's own early level: timbre and decay only). The yardstick
 against itself one dynamic away, level-matched: how different two takes of the same piano sound.
 Iowa's dynamics are ≈ 10 dB apart, so unmatched that step would mostly measure the level.
 
-Milestone 3, all 83 keys Iowa has at all three dynamics (`tools/data/score_m3.json`, the baseline
-for `--compare`):
+Milestone 4, all 83 keys Iowa has at all three dynamics (`tools/data/score_m4.json`, the baseline
+for `--compare`; milestone 3's is `score_m3.json`), each microphone against Iowa's own:
 
 | Keys | n | score as played (attack / early / sustain), % | level error, dB | level-matched | yardstick | level-matched closer than the yardstick |
 |---|---|---|---|---|---|---|
-| A0–B2 | 69 | 38.6 (38 / 34 / 45) | +1.0 | 37.1 | 27.0 | 20 / 69 |
-| C3–B4 | 72 | 36.9 (33 / 28 / 49) | +0.2 | 35.7 | 18.7 | 9 / 72 |
-| C5–B6 | 72 | 57.9 (57 / 51 / 60) | −2.3 | 55.4 | 27.4 | 2 / 72 |
-| C7–C8 | 36 | 85.0 (83 / 78 / 94) | −10.5 | 83.0 | 45.5 | 11 / 36 |
-| all, pp | 83 | 62.5 | −2.0 | 54.7 | 48.3 | 33 / 83 |
-| all, mf | 83 | 43.9 | +0.5 | 41.5 | 25.4 | 5 / 83 |
-| all, ff | 83 | 38.0 | −0.7 | 37.1 | 20.9 | 4 / 83 |
-| **all** | 249 | **48.3** | −0.4 | **46.4** | **27.8** | 42 / 249 |
+| A0–B2 | 69 | 39.5 (40 / 34 / 47) | +0.5 | 38.8 | 27.0 | 16 / 69 |
+| C3–B4 | 72 | 37.6 (33 / 30 / 52) | −0.9 | 37.1 | 18.7 | 6 / 72 |
+| C5–B6 | 72 | 59.4 (61 / 54 / 63) | −0.8 | 56.6 | 27.4 | 3 / 72 |
+| C7–C8 | 36 | 82.1 (83 / 71 / 91) | −5.1 | 82.0 | 45.5 | 11 / 36 |
+| all, pp | 83 | 63.4 | −1.7 | 58.0 | 48.3 | 27 / 83 |
+| all, mf | 83 | 45.0 | +0.1 | 43.1 | 25.4 | 5 / 83 |
+| all, ff | 83 | 38.3 | −0.8 | 37.9 | 20.9 | 4 / 83 |
+| **all** | 249 | **47.6** | −0.7 | **45.8** | **27.8** | 36 / 249 |
 
-- **The middle (C3–B4) is the closest**, ≈ 2× the yardstick; the bass close behind. The balance
-  across the keyboard is right to ≈ 1 dB from A0 to B4, from the bridge force alone.
-- **The top is the furthest**: C7–C8 10.5 dB too quiet (its mid frequencies, 0.5–4 kHz, 54 % of the
-  recording's loudness short in the early window) and C5–B6 55 %: no soundboard or radiation yet
-  (milestone 4's job; 10d6/piano found the body's ring is what keeps high notes from sounding like
-  bells).
-- Against milestone 2 (the same tool): better on 169 of 249 cases, worse on 78; the middle's sustain
-  window gained most (55.8 → 48.7 %). The held 3 s the score listens to don't include a release, so
-  the dampers don't show in it. (B♭2 pp is an outlier in both: that Iowa take is ≈ 8 dB softer than
-  its neighbours, and even the yardstick reads 125 %.)
+Against milestone 3 (48.3 / 46.4 %): better on 118 of 249 cases.
+
+- **The balance across the keyboard is now the recordings'**: each register's level within ≈ 1 dB
+  from A0 to B6 (milestone 3: −2.3 to +1.0), the top octave's −10.5 dB halved to −5.1 (better on 32 of
+  36 cases there). The bass's low region, 10 % too loud early at milestone 3, is at +3 %.
+- **Timbre and decay barely moved** (level-matched within ≈ 1.5 points per register). The milestone's
+  aim, better in every register, isn't met. The reason is the path's finding above: what's left is at
+  the source (the treble hammer's brightness, the strike point), not between the strings and the
+  microphones. C5–B6's mid frequencies are 12 % too loud early: the treble's partials 2–8.
+- **The top octave's mid frequencies are still ≈ 50 % short**: its fundamentals (1–4 kHz) against
+  overtones that are too strong for the per-key gain to raise them without the whole key going loud.
+- **The variants** (every third key, level-matched): the resonant board at 2–15 % loss 51.3–52.3 %
+  against the smooth board's 46.7 % (above); the knocks off or on, within 0.6 points of each other.
+- Milestone 3: 48.3 % as played, 46.4 % level-matched; its middle the closest (≈ 2× the yardstick),
+  the top 10.5 dB too quiet. Against milestone 2 it was better on 169 of 249 cases. (B♭2 pp is an
+  outlier throughout: that Iowa take is ≈ 8 dB softer than its neighbours, and even the yardstick reads
+  125 %.)
 
 ## How it was checked
 
@@ -342,7 +449,10 @@ for `--compare`):
   energy, the cross term hands a single string's vertical motion to the horizontal; a damper's rate per
   polarisation (exact); the tables' dampers (to F♯6, 1–40 /s, landing 3–40 ms); and the tables' hammer on
   all 88 keys: contacts 0.3–6 ms, shorter at mf and ff than pp, register medians within ×1.6 of
-  KB §10.12, under 1 ms at ff in the top octave.
+  KB §10.12, under 1 ms at ff in the top octave; the strike points within 1/12–1/7. The board: its
+  lowest mode, modal density and loss factors in range, its mean mobility at the bridges (1.6 × 10⁻³
+  s/kg against Ege's 1.3), an impulse's ring falling (passive, −62 dB in 1 s), every key's share of
+  the mean-value band in range; the radiation filter's gain as the fit models it (to 0.000 dB).
 - **`tools/check_tone.py`**: the change of tone with dynamics as the synth plays it (its velocity
   curve, not the fit's per-key speeds) against the Iowa recordings, key by key:
 
@@ -359,20 +469,25 @@ for `--compare`):
 - **`tools/check_decay.py`**: the two-stage decay and beating through the synth, measured by
   instrument-research's own `piano_partials.py` (above).
 - **`tools/fit_damper.py`**: the damper against the VCSL Steinway B's release samples (above).
+- **`tools/measure_path.py`** and **`tools/fit_path.py`**: the path from the strings to the
+  microphones, measured through the synth and fitted (above); a re-measure after the fit confirms it.
+- **`tools/fit_knock.py`**: the knock's level and exponent (it converges to within the keys' spread),
+  and the release's knock against VCSL.
+- **`tools/fit_strike.py`**: the strike point from Iowa's missing partials (measured, not applied).
 - **`tools/score.py`**: the perceptual score on every key (above).
 - **synthkit's checks** (`--check`), random playing (`stress.py`, keys up to F♯6), a sanitizer build,
-  the browser against native (−74.4 dB), and spectrograms of the renders against the recordings.
+  the browser against native (−69.3 dB), and spectrograms of the renders against the recordings.
 
 ## Speed
 
-One core, native (what the plugin runs): ≈ 22× realtime over the checks, 28× on `tests/demo.json`,
-**2.9–3.5× on a pedalled glissando over all 88 keys** (`tests/glissando-pedal.json`, the worst case),
-above the 2× target (PLAN.md §6). The modes are laid out by component across partials (one array per
-component and coefficient), so each step is a loop over partials with no dependence between them, which
-the compiler vectorises; each partial's output goes to a scratch array summed in order, so the renders
-are bit-identical to the earlier layout's. The loop stops at the highest partial still sounding. Culled
-partials are zero and stay zero, so the loop needs no branch. On the same machine in the same session,
-milestone 3's layout measures 1.7× on the glissando and 14× on the demo. Partials below ≈ −114 dBFS are
-culled, and an undamped string doesn't pay for the damper's factors (a compile-time variant of the step).
+One core, native (what the plugin runs): ≈ 20× realtime over the checks, 27× on `tests/demo.json`,
+**3.2–3.4× on a pedalled glissando over all 88 keys** (`tests/glissando-pedal.json`, the worst case),
+above the 2× target (PLAN.md §6); the board, smooth or resonant, and the knocks don't change it (the
+board's 39 modes and ten drive points are a few per cent of one key's strings). The strings' modes are
+laid out by component across partials (one array per component and coefficient), so each step is a
+loop over partials with no dependence between them, which the compiler vectorises; each partial's
+output goes to a scratch array summed in order, and the loop stops at the highest partial still
+sounding. Partials below ≈ −114 dBFS are culled, and an undamped string doesn't pay for the damper's
+factors (a compile-time variant of the step).
 
-In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 2.9× on the demo, 0.3× on the glissando.
+In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 3.0× on the demo.

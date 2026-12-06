@@ -8,7 +8,9 @@ from CI at milestones.
 ## This synth
 
 A **physically modelled** piano: strings, hammer, bridge, dampers and soundboard
-simulated from their physics. **[`docs/PLAN.md`](docs/PLAN.md) is the plan**:
+simulated from their physics. The path from the board to the microphones is the one stage fitted
+straight to the recordings (`tools/fit_path.py`); fitted tables change with the model, so after a
+change to the strings or hammer, re-measure and refit it (then the knock), as MODEL.md describes. **[`docs/PLAN.md`](docs/PLAN.md) is the plan**:
 read it first, and update it in the same PR when a milestone changes what
 comes after.
 
@@ -90,8 +92,12 @@ python3 -I tools/check_tone.py ../instrument-research build     # pp → ff chan
 python3 -I tools/fit_unison.py ../instrument-research build      # unison spread, polarisations, bridge (~30 min; --report to just score)
 python3 -I tools/check_decay.py ../instrument-research build     # two-stage decay and beats through the synth, by piano_partials.py
 python3 -I tools/fit_damper.py ../instrument-research build      # the damper against the VCSL Steinway B's releases (--grid: other splits)
+python3 -I tools/measure_path.py ../instrument-research build x.csv --dyn=pp,mf,ff   # strings → microphones: Iowa's partials less the synth's (~1 min)
+python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2    # radiation filter and gain per key (the level stays milestone 3's: ref_db)
+python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's knock (Iowa's treble attacks); the release's against VCSL
+python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
-python3 -I tools/score.py --compare tools/data/score_m3.json x.json   # against the last milestone's score
+python3 -I tools/score.py --compare tools/data/score_m4.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

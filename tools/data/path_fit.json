@@ -1,0 +1,29 @@
+{
+ "hp_hz": 96.53,
+ "hp_stages": 2,
+ "shelf_hz": 3135.2,
+ "shelf_db": -1.019,
+ "gain_anchors": [
+  21,
+  33,
+  45,
+  57,
+  69,
+  81,
+  93,
+  108
+ ],
+ "gain_db": [
+  0.798,
+  -0.798,
+  -1.364,
+  1.459,
+  2.707,
+  -0.379,
+  -1.111,
+  1.63
+ ],
+ "out_gain": 3.03678,
+ "ref_db": 4.81,
+ "note": "tools/fit_path.py on the path measured with the smooth board (milestone 4): c 14.46 dB; ref_db, the median key's power at milestone 3 (recording - synth)"
+}

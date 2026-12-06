@@ -1,0 +1,37 @@
+{
+ "anchors": [
+  24,
+  30,
+  36,
+  42,
+  48,
+  54,
+  60,
+  66,
+  72,
+  78,
+  84,
+  90,
+  96,
+  102,
+  108
+ ],
+ "x0": [
+  0.12,
+  0.12,
+  0.12,
+  0.1175,
+  0.1175,
+  0.1175,
+  0.1175,
+  0.105,
+  0.105,
+  0.0925,
+  0.09,
+  0.09,
+  0.09,
+  0.09,
+  0.09
+ ],
+ "note": "tools/fit_strike.py on milestone 3's path: Iowa's missing partials. Measured, not applied (make_tables.py reads strike_fit.json): applied alone it lowers the treble's fundamentals against partials 3-6, brightening a treble the hammer already makes too bright (MODEL.md); it goes in with the treble hammer's absolute fit."
+}
