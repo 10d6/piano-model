@@ -61,10 +61,12 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   contact (≈ 0.8–4 ms) the hammer and the string's modes are integrated together, **oversampled**
   (the fitting tool uses 192 kHz with the modes' exact rotation; reuse its scheme, and keep it
   energy-consistent). Once the hammer leaves, the modes run free.
-- Mass per register ≈ 11–12 g (bass) to 3.5–6 g (top) (KB §3.2); K set so contact times match
-  KB §10.12 (≈ 3.5 → 1.8 ms in the bass, 1.5 → 0.8 ms in the C4 octave, pp → ff).
+- Mass per register ≈ 11–12 g (bass) to 3.5–6 g (top) (KB §3.2). *Done in milestone 1:* p, the
+  felt's stiffness and the hammer/string mass ratio as smooth curves along the keyboard, fitted to
+  all of Iowa's keys at once (`tools/fit_hammer.py`; MODEL.md has the results), since the per-key
+  fits trade stiffness against mass and scatter tenfold.
 - Velocity → hammer speed: ≈ 1–6 m/s, with ff ≈ 9× pp and ≈ 2.8× mf (KB §10.12), so pp → ff spans
-  22–31 dB and partial n brightens ≈ 10 log2(n) dB (KB §10.5).
+  22–31 dB and partial n brightens ≈ 10 log2(n) dB (KB §10.5). *Done:* 4 m/s × (velocity / 110)^1.7.
 - A key struck while its string rings strikes the **ringing** string: the same contact solve with
   the modes' current state (what commuted or sample-based pianos can't do).
 - Una corda: the hammer meets only some of the unison's strings; the coupled-mode solve already
@@ -122,7 +124,7 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
 
 ## 3. Data: from the research repo to the synth
 
-- A generator, `tools/make_tables.py` (standard library only), reads the research repo's CSVs and
+- A generator, `tools/make_tables.py` (Python with numpy), reads the research repo's CSVs and
   writes **`src/PianoTables.h`**, which is checked in, with the research repo's commit hash and
   the source files in its header comment. The audio is never copied here. Run it again when the
   research repo's measurements change.
@@ -162,10 +164,11 @@ measurements in its PR description.
 
 | # | Milestone | Done when |
 |---|---|---|
-| 0 | **Scaffold and plan** (this PR) | Template builds and passes `--check`; plan agreed |
-| 1 | **One string, physically right**: modal stiff lossy string, hammer with oversampled contact, velocity → speed; one polarisation, one string, a few keys from hand-entered values | Partial frequencies, contact times and the pp → ff change of tone match KB §10.12 on its keys; energy test passes |
+| 0 | **Scaffold and plan** — *done* (PR #1) | Template builds and passes `--check`; plan agreed |
+| 1 | **One string, physically right** — *done*: modal stiff lossy string, hammer with oversampled contact, velocity → speed, one polarisation, one string. Pulled forward from 3: `tools/make_tables.py` for all 88 keys, an interim damper. Added: **one smooth hammer for the keyboard** (`tools/fit_hammer.py`), because the per-key fits are too scattered to play (MODEL.md) | Done: the strike matches hammer_fit.py to 5 × 10⁻⁷ dB; energy 10⁻¹⁰; contact times within ×1.6 of KB §10.12 per register; the pp → ff change of tone 3.6 dB RMS from Iowa as played, better than a free level per dynamic on 42 of 49 keys |
+| 2a | **Speed first** (§6): the browser already plays the pedalled glissando at only 0.9× realtime with one string per key. Single precision and a layout in lanes of 4, culling modes the hammer barely excites or that have decayed away, then the synthkit SIMD PR | The pedalled glissando ≥ 3× realtime in the browser with one string per key, so milestone 2's extra modes fit |
 | 2 | **Unisons and the bridge**: two polarisations, 1–3 strings, coupled-mode eigen-solve at note start; **fit Re(Y_b) per register** so prompt and aftersound match KB §10.4 (the KB's own next step 4; report the fit back to the research repo) | Two-stage decay and beats come out within the measured ranges without per-partial envelopes |
-| 3 | **The whole keyboard**: `tools/make_tables.py` and `src/PianoTables.h`, all 88 keys, dampers (σ_d, delay, residual), key/damper noise, mode culling, browser speed budget (§6) and the synthkit SIMD PR if needed | First playable piano; per-key scores against Iowa reported; stress runs clean |
+| 3 | **The whole keyboard, measured**: extend the tables (unison breaks, the bridge fit, the measured dampers: σ_d, delay and residual per key from the VCSL releases), key/damper noise, the perceptual score against Iowa on every key | Per-key scores against Iowa reported; stress runs clean |
 | 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb | Scores improve against milestone 3 in every register, energy between partials within ≈ 3 dB of the recordings |
 | 5 | **Pedals**: sympathetic strings through the bridge, half pedal, sostenuto, una corda, the pedal's knock | KB §10.11 aftersound ratios; KB §10.15 ringing decay |
 | 6 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
@@ -174,17 +177,20 @@ measurements in its PR description.
 
 ## 6. Speed budget
 
-- 10d6/piano's sine bank already runs at only ≈ 0.6× realtime in the browser on its worst case (a
-  pedalled 88-key glissando) and ≈ 2× on ordinary playing. A full keyboard here could be
-  ≈ 2,000 partials × up to 6 components; it must be culled to what's audible.
-- Levers, in order: drop components below a level floor (and stop the eigen-solve's minor
-  components: high partials' beating is inaudible, so 2 components instead of 6 above a few
-  kHz); limit partials to ≈ 16 kHz and to what stands above the threshold; process resonators in
-  lanes of 4 (SIMD-friendly layout); run the free-string bank at half rate (as 10d6/piano does);
-  ask synthkit for **WebAssembly SIMD** (`-msimd128`; its browser build doesn't turn it on today),
-  which is a kit change for every synth and so its own synthkit PR.
-- Targets: ordinary playing ≥ 3× realtime in the browser, the pedalled glissando ≥ 1×, measured
-  with `bench-web.cjs` against `main`'s build on the same machine.
+- **Measured at milestone 1**: one string per key (≤ 180 modes in the bass, double precision) plays
+  ≈ 45× realtime natively, and in the browser 33× on a chord but only **0.9× on a pedalled
+  glissando over all 88 keys** (`tests/glissando-pedal.json`). For comparison, 10d6/piano's sine
+  bank runs its worst case at ≈ 0.6× and ordinary playing at ≈ 2×. Milestone 2 multiplies the modes
+  by up to six, so the speed work comes first (milestone 2a).
+- Levers, in order: single precision for the free modes (keep double for the strike), in lanes of 4
+  (a SIMD-friendly layout); drop modes the hammer barely excited (most of the bass's modes above a
+  few kHz are 60–90 dB down after the strike) and modes that have decayed below a floor; in milestone
+  2, fewer components for high partials (their beating is inaudible: 2 instead of 6 above a few
+  kHz); run the free-string bank at half rate (as 10d6/piano does); ask synthkit for **WebAssembly
+  SIMD** (`-msimd128`; its browser build doesn't turn it on today), a kit change for every synth and
+  so its own synthkit PR (this session can only read synthkit: it needs push access).
+- Targets: ordinary playing ≥ 3× realtime in the browser, the pedalled glissando ≥ 1× with the full
+  model, measured with `bench-web.cjs` against `main`'s build on the same machine.
 
 ## 7. Risks and open questions
 
