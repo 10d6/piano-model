@@ -181,9 +181,19 @@ The plugin's speed is the target; the browser is a demo and preview, and its spe
 never decides how the model is built (§1).
 
 - **Measured at milestone 1** (one string per key, ≤ 180 modes in the bass, double precision), one
-  core, native: ≈ 45× realtime over the checks, 330× on a chord, **6× on a pedalled glissando over
-  all 88 keys** (`tests/glissando-pedal.json`, the worst case). The browser: 33× on a chord, 0.9×
-  on the glissando. Milestone 2 multiplies the components by up to six.
+  core, native: ≈ 45× realtime over the checks, 330× on a chord, **4–6× on a pedalled glissando over
+  all 88 keys** (`tests/glissando-pedal.json`, the worst case; it varies from run to run). The
+  browser (Chromium, 6 Dec 2026): 3.7× on the glissando, 27–30× on `tests/demo.json`. (A first
+  browser measurement of 0.9× on 5 Dec didn't repeat.) Milestone 2 multiplies the components by up
+  to six.
+- **WebAssembly SIMD** (synthkit's opt-in `SYNTHKIT_WASM_SIMD`, API.md §11): measured on milestone 1,
+  it renders bit-for-bit the same and makes the browser ≈ 1.5× faster (glissando 3.7× → 5.0–5.5×,
+  demo 27–30× → 43×): the modes' rotations are independent per mode, so clang vectorises them.
+  **Not turned on for now**, because the plugin's window loads the same module: on a Mac whose
+  system WebKit lacks simd128 (older macOS without Safari 16.4) the plugin's page wouldn't start, a
+  hard plugin failure for a browser-only gain (§1). Revisit after milestone 2, whose coupled-mode
+  loop will be written with four partial sums for the output (the same order natively, so the
+  compilers can vectorise it on both).
 - **Target** (native, one core, the render tool's figure): the pedalled glissando ≥ 2× realtime with
   the full model, ordinary playing (`tests/demo.json`) ≥ 10×.
 - Levers when the target needs them, cheapest first: drop modes the hammer barely excited (most of
