@@ -465,7 +465,7 @@ int main() {
       for (int i = 0; i < 48000; ++i) x[i] = y[i] = float(std::sin(2 * 3.14159265358979 * f * i / 48000));
       rad.process(x, y, 48000);
       double a = 0;
-      for (int i = 24000; i < 48000; ++i) a += x[i] * x[i];
+      for (int i = 24000; i < 48000; ++i) a += double(x[i]) * x[i];
       worst = std::max(worst, std::abs(10 * std::log10(a / 12000) - rad.gainDb(f, 48000)));
     }
     CHECK(worst < 0.05, "the radiation filter's gain as fitted (worst %.3f dB, 60 Hz-5 kHz)", worst);
