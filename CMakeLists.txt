@@ -4,6 +4,10 @@ if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
 
+# The browser build may use WebAssembly SIMD (API.md §11): the same sound, ~1.5x faster on this
+# model, no code written for it. It needs simd128 in the page's browser and in the plugin window's
+# web view (Safari/WebKit 16.4+ on macOS). Native builds and the plugin's audio don't see it.
+set(SYNTHKIT_WASM_SIMD ON)
 add_subdirectory(synthkit)
 include(CTest)
 

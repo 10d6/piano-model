@@ -25,7 +25,9 @@ comes after.
 - **Reference piano**: the Iowa MIS Steinway B; VCSL pianos (CC0) second.
 - **The plugin is what counts; the browser is a demo** (for quick development and for players to
   preview sounds). Performance is always worth improving, but never shape the model, its tools or
-  its accuracy around browser speed. Speed targets are native (PLAN.md §6).
+  its accuracy around browser speed. Speed targets are native (PLAN.md §6). Don't rewrite code
+  to chase a benchmark: write the model clearly, and optimise only when the native target needs
+  it. The browser build uses WebAssembly SIMD (a free compiler flag).
 - **What's modelled and how it was checked** is [`docs/MODEL.md`](docs/MODEL.md): update it
   with every change to the sound, with the measurement that justified it.
 - [10d6/piano](https://github.com/10d6/piano) is the sample-fitted sibling on
