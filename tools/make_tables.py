@@ -52,12 +52,37 @@ def loess(x, y, at, half=8.0, iters=3):
         rob = np.clip(1 - (r / (6 * s)) ** 2, 0, None) ** 2
 
 
+def rate_curve(midi, v, label):
+    """A decay rate per key (1/s): log-smoothed where measured, a robust power law in f0 outside."""
+    v = np.where(v > 0, v, np.nan)
+    out = np.exp(loess(midi, np.log(v), KEYS))
+    ok = np.isfinite(v)
+    f0m = 440.0 * 2 ** ((midi - 69) / 12)
+    c = np.polyfit(np.log(f0m[ok]), np.log(v[ok]), 1)
+    for _ in range(3):                                   # bisquare-robust line
+        r_ = np.log(v[ok]) - np.polyval(c, np.log(f0m[ok]))
+        w = np.clip(1 - (r_ / (6 * np.median(np.abs(r_)))) ** 2, 0, None) ** 2
+        c = np.polyfit(np.log(f0m[ok]), np.log(v[ok]), 1, w=np.sqrt(w))
+    lo_k, hi_k = midi[ok].min(), midi[ok].max()
+    trend = np.exp(np.polyval(c, np.log(440.0 * 2 ** ((KEYS - 69) / 12))))
+    print(f"{label}: {np.exp(c[1]):.4f} f0^{c[0]:.3f} outside keys {lo_k}-{hi_k}")
+    return np.where((KEYS < lo_k) | (KEYS > hi_k), trend, out)
+
+
 def read_keys(research):
     path = os.path.join(research, "data", "struck_string_measurements", "piano_iowa_keys.csv")
     rows = list(csv.DictReader(open(path)))
     def col(name):
         return np.array([float(r[name]) if r[name] not in ("", "nan") else np.nan for r in rows])
     return np.array([int(r["midi"]) for r in rows]), col
+
+
+def load_unison_fit():
+    """tools/data/unison_fit.json (tools/fit_unison.py), or the KB's indications before it exists."""
+    path = os.path.join(HERE, "data", "unison_fit.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    return dict(anchors=[21, 45, 69, 108], cents=[3.3, 1.2, 1.0, 1.0], h_detune_cents=0.3, gh_ratio=0.2, gvh_ratio=0.1, x_ratio=0.0, tilt=0.05, uneven=0.1)
 
 
 def hammer_curves():
@@ -97,37 +122,56 @@ def main(research, out):
     # inharmonicity from partials 2-16
     B = np.exp(loess(midi, np.log(col("B216")), KEYS))
     # loss filter at mf (positive b3 only), log-smoothed
-    # inside the measured keys the smoothed values; outside, b1 follows a robust power law in f0
-    # (KB §10.4: b1 = 0.032 f0^0.58 at mf) and b3 holds its edge value
-    b1m = np.where(col("b1_s20_mf") > 0, col("b1_s20_mf"), np.nan)
-    b1 = np.exp(loess(midi, np.log(b1m), KEYS))
-    ok = np.isfinite(b1m)
-    f0m = 440.0 * 2 ** ((midi - 69) / 12)
-    c = np.polyfit(np.log(f0m[ok]), np.log(b1m[ok]), 1)
-    for _ in range(3):                                   # bisquare-robust line
-        r_ = np.log(b1m[ok]) - np.polyval(c, np.log(f0m[ok]))
-        w = np.clip(1 - (r_ / (6 * np.median(np.abs(r_)))) ** 2, 0, None) ** 2
-        c = np.polyfit(np.log(f0m[ok]), np.log(b1m[ok]), 1, w=np.sqrt(w))
-    lo_k, hi_k = midi[ok].min(), midi[ok].max()
-    trend = np.exp(np.polyval(c, np.log(440.0 * 2 ** ((KEYS - 69) / 12))))
-    b1 = np.where((KEYS < lo_k) | (KEYS > hi_k), trend, b1)
-    print(f"b1 trend: {np.exp(c[1]):.4f} f0^{c[0]:.3f} (measured keys {lo_k}-{hi_k})")
-    b3m = col("b3_s20_mf")
+    # Losses, split between the strings and the bridge (KB §4.3, §11, next step 4). Per key, ff:
+    # the aftersound's loss filter (b1_s2, b3_s2) is the strings' own; the prompt's b1 (b1_s1) less
+    # the aftersound's is what N strings moving together lose to the bridge. Smoothed in log inside
+    # the measured keys; outside, a robust power law in f0 (b1) or the edge value (b3).
+    f0et = 440.0 * 2 ** ((KEYS - 69) / 12)
+    # where a key has no loss-filter fit (gaps in the treble, and above B♭6 where too few partials
+    # remain), its fundamental's own prompt and aftersound slopes (p1_s1, p1_s2, dB/s) stand in
+    def with_p1(b1col, p1col):
+        v, p1 = col(b1col), -col(p1col) / 8.686
+        return np.where(np.isfinite(v) & (v > 0), v, np.where(p1 > 0, p1, np.nan))
+    b1s = rate_curve(midi, with_p1("b1_s2_ff", "p1_s2_ff"), "string b1 (aftersound)")
+    b1p = rate_curve(midi, with_p1("b1_s1_ff", "p1_s1_ff"), "prompt b1")
+    b3m = col("b3_s2_ff")
     okb = b3m > 0
     b3 = np.exp(loess(midi, np.log(np.where(okb, b3m, np.nan)), KEYS, half=12))
     lo3, hi3 = midi[okb].min(), midi[okb].max()
     b3 = np.where(KEYS < lo3, b3[KEYS == lo3][0], np.where(KEYS > hi3, b3[KEYS == hi3][0], b3))
+    bridge = np.maximum(b1p - b1s, 0.05 * b1p)          # 1/s: N strings in step, to the bridge
     # hammer
     f0et = 440.0 * 2 ** ((KEYS - 69) / 12)
     p, a, lr_off = hammer_curves()
     rp, mh = ratio_prior(KEYS, f0et)
     r = rp * np.exp(lr_off)
     Ms = mh / r
+    strings = np.where(KEYS >= 41, 3, np.where(KEYS >= 30, 2, 1))   # hammer_fit.py's (and the mass prior's)
+    G = bridge / (4 * f0et ** 2 * Ms)                     # s/kg: N c G = bridge rate, c = 4 f0^2 Ms / N
+    # each key's unison offsets for a spread of 1 cent: seeded, zero mean, unit RMS (scaled per key)
+    rng = np.random.default_rng(20261206)
+    pattern = np.zeros((88, 3))
+    for i, n in enumerate(strings):
+        if n == 1:
+            continue
+        d = rng.standard_normal(n)
+        d -= d.mean()
+        pattern[i, :n] = d / np.sqrt(np.mean(d ** 2))
+    strike_pattern = np.zeros((88, 3))                  # each key's felt unevenness per unit: seeded, zero mean, unit RMS
+    for i, n in enumerate(strings):
+        if n == 1:
+            continue
+        d = rng.standard_normal(n)
+        d -= d.mean()
+        strike_pattern[i, :n] = d / np.sqrt(np.mean(d ** 2))
+    fit = load_unison_fit()
+    spread = np.exp(np.interp(KEYS, fit["anchors"], np.log(fit["cents"])))
 
     names = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
     def arr(name, v, fmt, doc):
+        typ = "int" if fmt == "%d" else "double"
         body = ",".join(("\n    " if i % 8 == 0 else " ") + fmt % x for i, x in enumerate(v))
-        return f"// {doc}\ninline constexpr double {name}[88] = {{{body}\n}};\n"
+        return f"// {doc}\ninline constexpr {typ} {name}[88] = {{{body}\n}};\n"
 
     h = []
     h.append("// Generated by tools/make_tables.py: do not edit by hand.\n")
@@ -138,8 +182,22 @@ def main(research, out):
     h.append(f"inline constexpr int kHammerFitLo = {FIT_LO}, kHammerFitHi = {FIT_HI};   // keys the hammer was fitted on\n\n")
     h.append(arr("kStretchCents", cents, "%.3f", "tuning: cents re equal temperament from the piano's own A4 (smoothed)"))
     h.append(arr("kB", B, "%.4e", "inharmonicity B, from partials 2-16 (smoothed in log)"))
-    h.append(arr("kB1", b1, "%.4f", "loss b1 (1/s on amplitude), first 20 dB at mf, bridge included"))
-    h.append(arr("kB3", b3, "%.4e", "loss b3 (s): sigma = b1 + b3 (2 pi f)^2"))
+    h.append(arr("kB1", b1s, "%.4f", "the strings' own loss b1 (1/s on amplitude): the aftersound's, ff"))
+    h.append(arr("kB3", b3, "%.4e", "the strings' own loss b3 (s): sigma = b1 + b3 (2 pi f)^2, the aftersound's"))
+    h.append(arr("kBridgeRate", bridge, "%.4f", "what N strings moving together lose to the bridge (1/s): prompt b1 - aftersound b1"))
+    h.append(arr("kBridgeG", G, "%.4e", "the bridge's vertical conductance (s/kg) giving that rate: kBridgeRate / (4 f0^2 Ms)"))
+    h.append(arr("kStrings", strings, "%d", "strings per key"))
+    h.append(arr("kUnisonCents", spread, "%.3f", "unison spread (cents RMS), tools/data/unison_fit.json"))
+    body = ",".join(("\n    " if i % 4 == 0 else " ") + "{%.4f, %.4f, %.4f}" % tuple(p_) for i, p_ in enumerate(pattern))
+    h.append(f"// each key's unison offsets per cent of spread (seeded; zero mean, unit RMS)\ninline constexpr double kUnisonPattern[88][3] = {{{body}\n}};\n")
+    body = ",".join(("\n    " if i % 4 == 0 else " ") + "{%.4f, %.4f, %.4f}" % tuple(p_) for i, p_ in enumerate(strike_pattern))
+    h.append(f"// each key's felt unevenness per unit (seeded; zero mean, unit RMS): K_j = K / N (1 + kUneven x this)\ninline constexpr double kStrikePattern[88][3] = {{{body}\n}};\n")
+    h.append(f"inline constexpr double kUneven = {fit.get('uneven', 0.0):.4f};         // felt unevenness (RMS fraction of K / N)\n")
+    h.append(f"inline constexpr double kTilt = {fit.get('tilt', 0.0):.4f};           // the blow's horizontal share (sine of its tilt)\n")
+    h.append(f"inline constexpr double kHDetuneCents = {fit['h_detune_cents']:.4f};   // horizontal polarisation re vertical\n")
+    h.append(f"inline constexpr double kGhRatio = {fit['gh_ratio']:.4f};        // bridge: horizontal / vertical conductance\n")
+    h.append(f"inline constexpr double kGvhRatio = {fit['gvh_ratio']:.4f};       // bridge: cross term / vertical conductance\n")
+    h.append(f"inline constexpr double kXRatio = {fit.get('x_ratio', 0.0):.4f};         // bridge: vertical reactance / conductance (> 0 spring-like)\n")
     h.append(arr("kFeltP", p, "%.4f", "felt exponent p"))
     h.append(arr("kFeltA", a, "%.2f", "felt force per unit hammer mass at 0.5 mm compression (m/s^2)"))
     h.append(arr("kHammerMass", mh, "%.6f", "hammer mass (kg), literature"))
@@ -148,10 +206,10 @@ def main(research, out):
     open(out, "w").write("".join(h))
 
     print(f"wrote {out} (instrument-research {commit[:10]})")
-    print("key   cents      B        b1     b3       p     a        mh(g) Ms(g)")
+    print("key   cents      B       b1str  b3       bridge  G(s/kg)  N  spread  p     a        mh(g) Ms(g)")
     for i in list(range(0, 88, 6)) + [87]:
         m = KEYS[i]
-        print(f"{names[m % 12]}{m // 12 - 1:<3d} {cents[i]:+7.2f} {B[i]:.3e} {b1[i]:6.3f} {b3[i]:.2e} {p[i]:.3f} {a[i]:8.0f} {mh[i]*1e3:5.2f} {Ms[i]*1e3:7.2f}")
+        print(f"{names[m % 12]}{m // 12 - 1:<3d} {cents[i]:+7.2f} {B[i]:.3e} {b1s[i]:6.3f} {b3[i]:.2e} {bridge[i]:6.2f} {G[i]:.2e} {strings[i]} {spread[i]:5.2f}  {p[i]:.3f} {a[i]:8.0f} {mh[i]*1e3:5.2f} {Ms[i]*1e3:7.2f}")
 
 
 if __name__ == "__main__":

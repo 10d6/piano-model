@@ -1,11 +1,11 @@
 // Piano Model: a physically modelled piano on synthkit. docs/PLAN.md is the plan; docs/MODEL.md
 // says what is modelled so far and how it was checked.
 //
-// Milestone 1: each key is one stiff, lossy string (its modes) struck by a felt hammer, with the
-// tuning, inharmonicity, losses and hammer of the Iowa MIS Steinway B (src/PianoTables.h, made by
-// tools/make_tables.py). The output is the force the string puts on the bridge. Not yet: unisons
-// and polarisations coupled through the bridge (milestone 2), the measured dampers (3), soundboard
-// and radiation (4), pedal resonance (5).
+// Each key is 1-3 stiff, lossy strings in two polarisations, coupled through the bridge and struck
+// by a felt hammer, with the tuning, inharmonicity, losses, bridge and hammer of the Iowa MIS
+// Steinway B (src/PianoTables.h, made by tools/make_tables.py). The output is the bridge's vertical
+// motion (as a force). Not yet: the measured dampers (milestone 3), soundboard and radiation (4),
+// pedal resonance (5).
 #include <synthkit/synth.h>
 
 #include "PianoTables.h"
@@ -56,7 +56,7 @@ struct PianoVoice : Voice {
 };
 
 struct PianoModel : Synth {
-  Param hardness, strikePoint, hammerMass, stretch, stiffness;
+  Param hardness, strikePoint, hammerMass, stretch, stiffness, unison, bridge;
 
   void defineParams(ParamBuilder& b) override {
     hardness = b.add("hammer.hardness").name("Hardness").range(25, 400).log().def(100).unit("%").group("Hammer");
@@ -64,6 +64,8 @@ struct PianoModel : Synth {
     strikePoint = b.add("hammer.strike").name("Strike point").range(4, 25).def(12).unit("%").group("Hammer");
     stretch = b.add("string.stretch").name("Stretch").range(0, 200).def(100).unit("%").group("Strings");
     stiffness = b.add("string.stiffness").name("Stiffness").range(0, 400).def(100).unit("%").group("Strings");
+    unison = b.add("string.unison").name("Unison").range(0, 400).def(100).unit("%").group("Strings");
+    bridge = b.add("bridge.coupling").name("Bridge").range(0, 400).def(100).unit("%").group("Strings");
   }
 
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
@@ -104,11 +106,21 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     sp.Ms = T::kStringMass[i];
     sp.b1 = T::kB1[i];
     sp.b3 = T::kB3[i];
+    sp.strings = T::kStrings[i];
+    const double spread = T::kUnisonCents[i] * 0.01 * ctx.get(synth.unison);
+    for (int j = 0; j < 3; ++j) sp.detune[j] = spread * T::kUnisonPattern[i][j];
+    sp.hDetune = T::kHDetuneCents;
+    sp.Gv = T::kBridgeG[i] * 0.01 * ctx.get(synth.bridge);
+    sp.Gh = sp.Gv * T::kGhRatio;
+    sp.Gvh = sp.Gv * T::kGvhRatio;
+    sp.Xv = sp.Gv * T::kXRatio;
     str.setup(sp);
     pm::HammerParams h;
     h.mass = T::kHammerMass[i] * 0.01 * ctx.get(synth.hammerMass);
     h.p = T::kFeltP[i];
     h.a = T::kFeltA[i] * 0.01 * ctx.get(synth.hardness) * T::kHammerMass[i] / h.mass;  // same felt, heavier head
+    h.tilt = T::kTilt;
+    for (int j = 0; j < 3; ++j) h.uneven[j] = T::kUneven * T::kStrikePattern[i][j];
     const double v = std::max(kMinSpeed, kSpeedFF * std::pow(vel / kVelFF, kTouchExp));
     str.strike(h, v);
   }
