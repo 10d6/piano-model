@@ -183,11 +183,13 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
-- **Measured at milestone 3**: 1.3–1.4× on the pedalled glissando, **below the target**; 11× on
-  the demo. The bass now rings as long as the recordings', so more partials are alive at once. **Next:
-  a performance PR before milestone 4**: lay the modes out by component across partials so the
-  compiler vectorises the loop over partials (and consider single precision for the free modes);
-  renders must stay the same to the ear and the scores within noise.
+- **After the layout PR** (stacked on milestone 3): the modes are laid out by component across
+  partials, so the compiler vectorises the loop over partials, and the loop stops at the highest
+  partial still sounding. Renders are bit-identical. On one machine in one session, the pedalled
+  glissando went from 1.7× to **2.9–3.5×** and the demo from 14× to 28×; 22× over the checks: **at
+  the target with margin**, so single precision isn't needed. Milestone 4 (soundboard) starts here.
+- **Measured at milestone 3**: 1.3–1.4× on the pedalled glissando, below the target; 11× on the
+  demo. The bass rang as long as the recordings', so more partials were alive at once.
 - **Measured at milestone 2** (1–3 strings × 2 polarisations per partial, the bridge between them),
   one core, native: ≈ 15× over the checks, 18× on the demo, **≈ 2× (1.9–2.0) on the pedalled
   glissando**: at the target, with no margin. Kept there by culling partials below ≈ −114 dBFS and
