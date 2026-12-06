@@ -89,6 +89,9 @@ python3 -I tools/make_tables.py ../instrument-research          # → src/PianoT
 python3 -I tools/check_tone.py ../instrument-research build     # pp → ff change of tone against Iowa
 python3 -I tools/fit_unison.py ../instrument-research build      # unison spread, polarisations, bridge (~30 min; --report to just score)
 python3 -I tools/check_decay.py ../instrument-research build     # two-stage decay and beats through the synth, by piano_partials.py
+python3 -I tools/fit_damper.py ../instrument-research build      # the damper against the VCSL Steinway B's releases (--grid: other splits)
+python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
+python3 -I tools/score.py --compare tools/data/score_m3.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

@@ -1,0 +1,5 @@
+{
+ "v_fraction": 1.0,
+ "h_fraction": 1.0,
+ "note": "Uniform, as KB \u00a710.14 recommends (one broadband rate per key, every mode). A grid over separate vertical/horizontal rates (tools/fit_damper.py --grid) scored lower only by imitating the recordings' residual (20-33 dB down, then 20-30 dB/s) with a weakly damped polarisation, which slows the fast fall to 31-69 dB/s against 55-139: the strings alone don't hold a residual that small. Its likely carriers, the soundboard and the undamped strings and duplex segments the bridge drives, come in milestones 4-5."
+}

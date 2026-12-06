@@ -12,15 +12,21 @@ the range used while 8 dB above it, hinge() (its continuous two-line fit, weight
 same two-stage test (knee lowers the weighted RMS by >= 25 % and |s1 - s2| >= 1 dB/s), beat() on the
 residual. Then per register (A0-Ab3, A3-Ab5, A5-C8), over the same keys and partials as Iowa's:
 
-  two-stage fraction, prompt drop (-s1 tk, dB), knee tk (s), aftersound s2 (dB/s) of two-stage
-  partials, and the beat rate of partials 1-4 that fluctuate >= 1 dB
+  two-stage fraction, prompt drop (-s1 tk, dB), knee tk (s), prompt s1 and aftersound s2 (dB/s) of
+  two-stage partials, every partial's s20 (the first 20 dB, dB/s: two-stage or not), and the beat
+  rate of partials 1-4 that fluctuate >= 1 dB. Partials up to n = 40 (the bass's upper partials
+  matter: milestone 2 let them die early).
 
 Fitted (x): the unison spread (cents RMS) at A0, A2, A4 and C7 (log-interpolated between), the
-horizontal polarisation's detuning (cents), the bridge's horizontal/vertical conductance ratio, the
+horizontal reactance over the vertical conductance (X_h / G_v: with X_v it splits the polarisations
+by the same rad/s on every partial), the bridge's horizontal/vertical conductance ratio, the
 cross term as a fraction of the passive limit sqrt(Gv Gh), the vertical reactance over the
 conductance (X/G: > 0 spring-like), the blow's tilt (its horizontal share) and the felt's
-unevenness between a unison's strings (RMS fraction of K / N). Nelder-Mead on the summed squared,
-scaled differences. (Scales on the measured string and bridge losses were tried as well and
+unevenness between a unison's strings (RMS fraction of K / N), and a scale on the measured bridge
+conductance at A0, C4 and C7 (log-interpolated): the measured split (prompt b1 less aftersound b1)
+comes from the partials with a two-stage decay, which in the bass are the minority most loaded by the
+bridge, so it can overstate the bridge there. Nelder-Mead on the summed squared, scaled
+differences. (Scales on the measured string and bridge losses were tried as well and
 settled within 7 % of 1, so the measured split stands.)
 
 Usage: python3 -I tools/fit_unison.py <instrument-research> <build dir> [--evals=N] [--report]
@@ -41,6 +47,8 @@ def _measure(i, x):          # in a worker (fork): the parent's Fitter is inheri
 HERE = os.path.dirname(os.path.abspath(__file__))
 SR, HOP = 48000.0, 0.01
 ANCHORS = [21, 45, 69, 96]
+G_ANCHORS = [21, 60, 96]
+N_MAX = 40
 REGS = [(21, 56, "A0-Ab3"), (57, 80, "A3-Ab5"), (81, 108, "A5-C8")]
 V_FF = 4.0
 
@@ -78,32 +86,33 @@ class Fitter:
         self.hinge, self.beat = hinge_mod(research)
         lib = ctypes.CDLL(os.path.join(build, "libpiano_model_strike.so"))
         P = np.ctypeslib.ndpointer(np.float64, flags="C_CONTIGUOUS")
-        lib.pm_note_env.argtypes = [P, P, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_int, P]
+        lib.pm_note_env.argtypes = [P, P, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_int, P, ctypes.c_void_p]
         lib.pm_note_env.restype = ctypes.c_int
         self.lib = lib
         d = os.path.join(research, "data", "struck_string_measurements")
         parts = pd.read_csv(os.path.join(d, "piano_iowa_partials.csv"))
         notes = pd.read_csv(os.path.join(d, "piano_iowa_notes.csv"))
-        parts = parts[(parts.dyn == "ff") & (parts.n <= 16)]
+        parts = parts[(parts.dyn == "ff") & (parts.n <= N_MAX)]
         dur = notes[notes.dyn == "ff"].groupby("midi").dur_s.max()
         self.keys = []
-        for m in list(range(22, 104, 2)):   # every other key with Iowa ff partials
+        for m in list(range(22, 104, 3)):   # every third key with Iowa ff partials
             p = parts[parts.midi == m]
             if len(p) < 1 or m not in dur.index:
                 continue
-            self.keys.append(dict(midi=m, parts=p, dur=float(min(dur.loc[m], 25.0))))
+            self.keys.append(dict(midi=m, parts=p, dur=float(min(dur.loc[m], 15.0))))
         self.iowa = self.summary([(k["midi"], k["parts"].to_dict("records")) for k in self.keys])
 
     def key_params(self, m, x):
         T, i = self.T, m - 21
         spread = float(np.exp(np.interp(m, ANCHORS, x[:4])))
-        hdet, gh, rho, xr, tilt, unev = x[4], np.exp(x[5]), x[6], x[7], x[8], np.exp(x[9])
+        xh, gh, rho, xr, tilt, unev = x[4], np.exp(x[5]), x[6], x[7], x[8], np.exp(x[9])
+        gscale = float(np.exp(np.interp(m, G_ANCHORS, x[10:13])))
         f1 = 440.0 * 2 ** ((m - 69 + 0.01 * T["kStretchCents"][i]) / 12)
         B = T["kB"][i]
-        Gv = T["kBridgeG"][i]
+        Gv = T["kBridgeG"][i] * gscale
         det = spread * T["kUnisonPattern"][i]
         k = np.array([f1 / np.sqrt(1 + B), B, 0.12, T["kStringMass"][i], T["kB1"][i], T["kB3"][i], T["kStrings"][i],
-                      det[0], det[1], det[2], hdet, Gv, Gv * gh, Gv * rho * np.sqrt(gh), 16000.0, Gv * xr])
+                      det[0], det[1], det[2], Gv * xh, Gv, Gv * gh, Gv * rho * np.sqrt(gh), 16000.0, Gv * xr])
         u = unev * T["kStrikePattern"][i]
         h = np.array([T["kHammerMass"][i], T["kFeltP"][i], T["kFeltA"][i], V_FF, tilt, u[0], u[1], u[2]])
         return k, h
@@ -116,7 +125,8 @@ class Fitter:
         k[14] = min(16000.0, k[0] * (nP + 8) * np.sqrt(1 + k[1] * (nP + 8) ** 2))   # modes a little past the last partial
         frames = int(key["dur"] / HOP)
         env = np.zeros(nP * frames)
-        self.lib.pm_note_env(k, h, SR, key["dur"], HOP, nP, env)
+        sr = 24000.0 if k[14] < 0.45 * 24000 else SR       # half the work where every mode fits below 10.8 kHz
+        self.lib.pm_note_env(k, h, sr, key["dur"], HOP, nP, env, None)
         env = env.reshape(nP, frames)
         rows = []
         for _, r in key["parts"].iterrows():
@@ -137,7 +147,11 @@ class Fitter:
             fit = L0 + s1 * tt + (0 if not two else (s2 - s1) * np.maximum(tt - tk, 0))
             b0 = int((tk if two else 0.5) / HOP)
             bh, bd = self.beat((ee - fit)[b0:], HOP)
-            rows.append(dict(n=int(r.n), s1=s1, s2=s2, tk=tk, two_stage=two, beat_hz=bh, beat_db=bd))
+            up = np.maximum.accumulate(ee[::-1])[::-1]          # as piano_partials.py's s20
+            j20 = np.nonzero(up < up[0] - 20)[0]
+            e20 = j20[0] if len(j20) else len(ee)
+            s20 = np.polyfit(tt[:e20], up[:e20], 1)[0] if e20 >= 10 else np.nan
+            rows.append(dict(n=int(r.n), s1=s1, s2=s2, tk=tk, two_stage=two, beat_hz=bh, beat_db=bd, s20=s20))
         return rows
 
     @staticmethod
@@ -155,7 +169,8 @@ class Fitter:
                              tk=np.nanmedian([f(r["tk"]) for r in two]) if two else np.nan,
                              s2=np.nanmedian([f(r["s2"]) for r in two]) if two else np.nan,
                              s1=np.nanmedian([f(r["s1"]) for r in two]) if two else np.nan,
-                             beat=np.nanmedian(beats) if beats else np.nan)
+                             beat=np.nanmedian(beats) if beats else np.nan,
+                             s20=np.nanmedian([f(r["s20"]) for r in rs]))
         return out
 
     def model_summary(self, x):
@@ -174,14 +189,15 @@ class Fitter:
         return c
 
     def _cost(self, x):
-        if not (-1.0 <= x[6] <= 1.0) or abs(x[7]) > 20 or not (0 <= x[8] <= 0.5) or not (-6 <= x[9] <= -0.5) or np.any(np.abs(x[:4]) > 3) or abs(x[4]) > 5 or not (-6 <= x[5] <= 0):
+        if not (-1.0 <= x[6] <= 1.0) or abs(x[7]) > 20 or not (0 <= x[8] <= 0.5) or not (-6 <= x[9] <= -0.5) or \
+                np.any(np.abs(x[10:13]) > 3) or abs(x[4]) > 20 or np.any(np.abs(x[:4]) > 3) or abs(x[4]) > 5 or not (-6 <= x[5] <= 0):
             return 1e6
         s = self.model_summary(x)
         c = 0.0
         for name, t in self.iowa.items():
             m = s[name]
             c += ((m["two"] - t["two"]) / 0.08) ** 2
-            for key, scale in (("drop", 3.0), ("s2", 1.5), ("s1", 4.0)):
+            for key, scale in (("drop", 3.0), ("s2", 1.5), ("s1", 4.0), ("s20", 1.0)):
                 if np.isfinite(t[key]):
                     c += ((m[key] - t[key]) / scale) ** 2 if np.isfinite(m[key]) else 25
             for key in ("tk", "beat"):
@@ -193,26 +209,28 @@ class Fitter:
 def x_from(fit):
     gh = fit["gh_ratio"]
     rho = fit["gvh_ratio"] / np.sqrt(gh) if gh > 0 else 0
-    return np.r_[np.log(np.interp(ANCHORS, fit["anchors"], fit["cents"])), fit["h_detune_cents"], np.log(gh), rho, fit.get("x_ratio", 0.0),
-                 fit.get("tilt", 0.05), np.log(fit.get("uneven", 0.1))]
+    return np.r_[np.log(np.interp(ANCHORS, fit["anchors"], fit["cents"])), fit.get("xh_ratio", 0.0), np.log(gh), rho, fit.get("x_ratio", 0.0),
+                 fit.get("tilt", 0.05), np.log(fit.get("uneven", 0.1)),
+                 np.log(np.interp(G_ANCHORS, fit.get("g_anchors", G_ANCHORS), fit.get("g_scale", [1.0, 1.0, 1.0])))]
 
 
 def fit_from(x):
     gh = float(np.exp(x[5]))
-    return dict(anchors=ANCHORS, cents=[float(np.exp(v)) for v in x[:4]], h_detune_cents=float(x[4]),
+    return dict(anchors=ANCHORS, cents=[float(np.exp(v)) for v in x[:4]], xh_ratio=float(x[4]),
                 gh_ratio=gh, gvh_ratio=float(x[6] * np.sqrt(gh)), x_ratio=float(x[7]),
-                tilt=float(x[8]), uneven=float(np.exp(x[9])))
+                tilt=float(x[8]), uneven=float(np.exp(x[9])),
+                g_anchors=G_ANCHORS, g_scale=[float(np.exp(v)) for v in x[10:13]])
 
 
 def report(F, x, label):
     s = F.model_summary(x)
     print(f"\n{label}")
-    print("| keys | partials | two-stage: Iowa / model | prompt drop dB | knee s | prompt dB/s | aftersound dB/s | beat Hz (p1-4) |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| keys | partials | two-stage: Iowa / model | prompt drop dB | knee s | prompt dB/s | aftersound dB/s | s20, all partials dB/s | beat Hz (p1-4) |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for name, t in F.iowa.items():
         m = s[name]
         print(f"| {name} | {t['n']} | {t['two']:.2f} / {m['two']:.2f} | {t['drop']:.1f} / {m['drop']:.1f} | {t['tk']:.2f} / {m['tk']:.2f} | "
-              f"{t['s1']:.1f} / {m['s1']:.1f} | {t['s2']:.1f} / {m['s2']:.1f} | {t['beat']:.2f} / {m['beat']:.2f} |")
+              f"{t['s1']:.1f} / {m['s1']:.1f} | {t['s2']:.1f} / {m['s2']:.1f} | {t['s20']:.1f} / {m['s20']:.1f} | {t['beat']:.2f} / {m['beat']:.2f} |")
     return s
 
 
@@ -230,15 +248,15 @@ def main():
     report(F, x0, "start")
     if "--report" in sys.argv:
         return
-    step = np.array([0.4, 0.4, 0.4, 0.4, 0.4, 0.5, 0.2, 1.0, 0.05, 0.7])
-    sim = np.vstack([x0] + [x0 + np.eye(10)[i] * step[i] for i in range(10)])
+    step = np.array([0.4, 0.4, 0.4, 0.4, 1.0, 0.5, 0.2, 1.0, 0.03, 0.5, -0.6, -0.4, -0.4])
+    sim = np.vstack([x0] + [x0 + np.eye(13)[i] * step[i] for i in range(13)])
     r = minimize(F.cost, x0, method="Nelder-Mead", options=dict(initial_simplex=sim, maxfev=evals, xatol=0.02, fatol=0.05))
     print(f"\nNelder-Mead: {r.nfev} evaluations, cost {r.fun:.1f}")
     s = report(F, r.x, "fitted")
     fit = fit_from(r.x)
     fit.update(cost=float(r.fun), evaluations=int(r.nfev), iowa=F.iowa, model=s)
     json.dump(fit, open(path, "w"), indent=1, default=float)
-    print("\n" + json.dumps({k: fit[k] for k in ("anchors", "cents", "h_detune_cents", "gh_ratio", "gvh_ratio", "x_ratio", "tilt", "uneven")}))
+    print("\n" + json.dumps({k: fit[k] for k in ("anchors", "cents", "xh_ratio", "gh_ratio", "gvh_ratio", "x_ratio", "tilt", "uneven", "g_anchors", "g_scale")}))
 
 
 if __name__ == "__main__":

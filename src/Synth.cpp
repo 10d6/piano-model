@@ -21,10 +21,6 @@ constexpr double kVelFF = 110.0 / 127; // the key velocity that plays ff
 constexpr double kTouchExp = 1.7;      // speed = 4 m/s (vel / ff)^1.7: pp (vel 30) 0.44, mf (64) 1.6 m/s
 constexpr double kMinSpeed = 0.05;     // m/s
 constexpr double kOutGain = 0.002;     // bridge force (N) to full scale: ff C4 peaks near -16 dBFS, 88 pedalled keys near -6
-// Dampers, for now one broadband loss per key (KB §10.14, §11: grands 10-18 /s x (f0/100)^0.15),
-// landing 10-30 ms after key-up; none above F#6. The measured per-key values come in milestone 3.
-constexpr double kDamperA = 14.0, kDamperBeta = 0.15;
-constexpr int kLastDamped = 90;        // F#6
 constexpr double kSilentLevel = 2e-5;  // output level (full scale = 1) below which a voice is done
 
 int keyIndex(int note) { return std::clamp(note - pm::tables::kFirstKey, 0, kKeys - 1); }
@@ -109,11 +105,11 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     sp.strings = T::kStrings[i];
     const double spread = T::kUnisonCents[i] * 0.01 * ctx.get(synth.unison);
     for (int j = 0; j < 3; ++j) sp.detune[j] = spread * T::kUnisonPattern[i][j];
-    sp.hDetune = T::kHDetuneCents;
     sp.Gv = T::kBridgeG[i] * 0.01 * ctx.get(synth.bridge);
     sp.Gh = sp.Gv * T::kGhRatio;
     sp.Gvh = sp.Gv * T::kGvhRatio;
     sp.Xv = sp.Gv * T::kXRatio;
+    sp.Xh = sp.Gv * T::kXhRatio;
     str.setup(sp);
     pm::HammerParams h;
     h.mass = T::kHammerMass[i] * 0.01 * ctx.get(synth.hammerMass);
@@ -126,18 +122,20 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
   }
   // dampers: after key-up (and with the pedal up), one added loss on every mode
   double loss = 0;
-  if (ctx.released() && key <= kLastDamped) {
-    const double delay = 0.030 - 0.020 * std::clamp((key - 21) / 69.0, 0.0, 1.0);   // 30 ms bass -> 10 ms
+  // dampers (KB §10.13-10.14): after key-up (and with the pedal up), once the felt has landed, one
+  // added loss on every mode, no change of frequency
+  const int ki = keyIndex(key);
+  if (ctx.released() && pm::tables::kDamperRate[ki] > 0) {
     releasedFor += out.frames / sr;
-    if (releasedFor >= delay) {
+    if (releasedFor >= pm::tables::kDamperDelay[ki]) {
       const double lift = 1.0 - ctx.pedal();                                     // half pedal: partly lifted
-      loss = lift * lift * kDamperA * std::pow(ctx.pitchHz() / 100.0, kDamperBeta);
+      loss = lift * lift * pm::tables::kDamperRate[ki];
     }
   } else {
     releasedFor = 0;
   }
   if (loss != damperLoss) {
-    str.setExtraLoss(loss);
+    str.setExtraLoss(pm::tables::kDamperVFraction * loss, pm::tables::kDamperHFraction * loss);
     damperLoss = loss;
   }
   std::fill(buf, buf + out.frames, 0.f);

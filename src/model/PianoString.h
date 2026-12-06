@@ -36,11 +36,14 @@
 // sum_j q_jhn): the vertical force of every string, and what the horizontal motion adds through the
 // cross-admittance. With no bridge, the vertical force.
 //
-// The vertical admittance also has a reactive part, Y_v = G_v + i X_v: a spring-like bridge (X > 0)
-// lowers the frequency of the strings' summed motion by N c X, a mass-like one (X < 0) raises it,
-// which keeps a unison's strings moving together, or pushes them apart (Weinreich). It moves no
-// energy. With `promptTuned`, every component is raised by N c X so that the strings' summed motion
-// (the prompt sound, which the tuning and inharmonicity were measured from) sounds at f_n.
+// The admittance also has reactive parts, Y_v = G_v + i X_v and Y_h = G_h + i X_h: a spring-like
+// bridge (X > 0) lowers the frequency of the strings' summed motion by N c X, a mass-like one (X < 0)
+// raises it, which keeps a unison's strings moving together, or pushes them apart (Weinreich). It
+// moves no energy. A bridge that yields differently to vertical and horizontal motion splits the two
+// polarisations by N c (X_v - X_h): the same number of rad/s on every partial (over 1 + B n^2),
+// not a fixed number of cents. With `promptTuned`, every component is raised by N c X_v so that the
+// strings' vertical summed motion (the prompt sound, which the tuning and inharmonicity were
+// measured from) sounds at f_n.
 //
 // The strike. Each string meets the felt on its own contact, with its own share of the felt's
 // stiffness, K_j = K / N (1 + uneven_j) (strings at slightly different heights, a felt grooved by
@@ -76,11 +79,11 @@ struct StringParams {
   double fMax = 16000;     // Hz: highest mode kept (also kept below 0.45 x the sample rate)
   int strings = 1;         // 1-3
   double detune[kMaxStrings] = {0, 0, 0};   // cents: each string's tuning re f0
-  double hDetune = 0;      // cents: the horizontal polarisation re the vertical
   double Gv = 0;           // s/kg: the bridge's vertical conductance (0: no bridge, uncoupled)
   double Gh = 0;           // s/kg: horizontal
   double Gvh = 0;          // s/kg: vertical-horizontal cross term (|Gvh| <= sqrt(Gv Gh): passive)
   double Xv = 0;           // s/kg: the vertical admittance's reactive part (> 0: spring-like)
+  double Xh = 0;           // s/kg: the horizontal admittance's reactive part
   bool promptTuned = true; // raise the strings by N c X so the in-phase motion sounds at f_n
   double floor = 1e-3;     // N: a partial whose every component's bridge force is below this is
                            // skipped (~ -114 dBFS at the synth's output gain)
@@ -119,7 +122,7 @@ class PianoString {
     double ratio[kMaxComps];
     for (int j = 0; j < ns_; ++j) {
       ratio[2 * j] = std::pow(2.0, s.detune[j] / 1200);
-      ratio[2 * j + 1] = ratio[2 * j] * std::pow(2.0, s.hDetune / 1200);
+      ratio[2 * j + 1] = ratio[2 * j];
     }
     const double dt = 1.0 / sr_, h = dt / sub_;
     int n = 0;
@@ -135,10 +138,12 @@ class PianoString {
       // bridge force per unit displacement: T n pi / L cos(n pi), T / L = 4 f0^2 m_s
       m.kappa = 4.0 * s.f0 * s.f0 * ms_ * kPi * k * ((n % 2) ? 1.0 : -1.0);
       const double c = 4.0 * s.f0 * s.f0 * ms_ / (stiff * stiff);
-      m.kvv = c * s.Gv; m.kvh = c * s.Gvh; m.khh = c * s.Gh; m.kx = c * s.Xv;
+      m.kvv = c * s.Gv; m.kvh = c * s.Gvh; m.khh = c * s.Gh; m.kx = c * s.Xv; m.kxh = c * s.Xh;
       const double lift = s.promptTuned ? ns_ * m.kx : 0.0;   // rad/s
       m.xr1 = (std::cos(ns_ * m.kx * dt) - 1) / ns_; m.xi1 = -std::sin(ns_ * m.kx * dt) / ns_;
       m.xrh = (std::cos(ns_ * m.kx * h) - 1) / ns_;  m.xih = -std::sin(ns_ * m.kx * h) / ns_;
+      m.yr1 = (std::cos(ns_ * m.kxh * dt) - 1) / ns_; m.yi1 = -std::sin(ns_ * m.kxh * dt) / ns_;
+      m.yrh = (std::cos(ns_ * m.kxh * h) - 1) / ns_;  m.yih = -std::sin(ns_ * m.kxh * h) / ns_;
       for (int i = 0; i < nc_; ++i) {
         const double w = m.w * ratio[i] + lift;
         m.wc[i] = w;
@@ -174,8 +179,16 @@ class PianoString {
     for (int n = 0; n < nModes_; ++n) m_[n].on = true;
   }
 
-  // Extra loss on every mode (1/s on amplitude), e.g. a damper: no change of frequency (KB §10.14).
-  void setExtraLoss(double sigma) { extra_ = std::exp(-sigma / sr_); }
+  // Extra loss (1/s on amplitude) on every mode's vertical and horizontal motion, e.g. a damper: no
+  // change of frequency (KB §10.14). The common part is applied to the whole state at once; only what
+  // one polarisation gets beyond the other costs a multiply per component.
+  void setExtraLoss(double vertical, double horizontal) {
+    const double common = std::min(vertical, horizontal);
+    extra_ = std::exp(-common / sr_);
+    gv_ = std::exp(-(vertical - common) / sr_);
+    gh_ = std::exp(-(horizontal - common) / sr_);
+  }
+  void setExtraLoss(double sigma) { setExtraLoss(sigma, sigma); }
 
   // Advance n samples, adding gain x the output (N) into out.
   void process(float* out, int n, double gain) {
@@ -254,14 +267,16 @@ class PianoString {
     for (int n = 0; n < kMaxModes; ++n) clearMode(m_[n]);
     scale_ = 1;
     extra_ = 1;
+    gv_ = gh_ = 1;
     hammerOn_ = false;
   }
 
  private:
   struct Mode {
     double w = 0, phi = 0, kappa = 0;
-    double kvv = 0, kvh = 0, khh = 0, kx = 0;               // c_n G, c_n X (1/s)
+    double kvv = 0, kvh = 0, khh = 0, kx = 0, kxh = 0;      // c_n G, c_n X (1/s)
     double xr1 = 0, xi1 = 0, xrh = 0, xih = 0;               // exact reactive step: (e^{-i N c X dt} - 1) / N
+    double yr1 = 0, yi1 = 0, yrh = 0, yih = 0;               // the same for the horizontal
     double wc[kMaxComps] = {};
     double c1[kMaxComps] = {}, s1[kMaxComps] = {}, ch[kMaxComps] = {}, sh[kMaxComps] = {};
     double re[kMaxComps] = {}, im[kMaxComps] = {};          // z = q - i q'/w: q = re
@@ -291,14 +306,17 @@ class PianoString {
   // One step of mode m: rotation by (c, s), then the bridge over dt: its reactive part exactly
   // (z_j += (e^{-i N c X dt} - 1) / N S, unitary), its conductances as an explicit drain (passive at
   // these rates). Returns the output term. NS (the number of strings) is a compile-time constant so
-  // the loops over the strings unroll.
-  template <int NS>
-  inline double stepMode(Mode& m, const double* c, const double* s, double dt, bool sub = false) {
+  // the loops over the strings unroll; DAMP (a damper's per-polarisation factors gv, gh in play) too,
+  // so an undamped string doesn't pay for them.
+  template <int NS, bool DAMP = false>
+  inline double stepMode(Mode& m, const double* c, const double* s, double dt, bool sub = false, double gv = 1,
+                         double gh = 1) {
     double svr = 0, svi = 0, shr = 0, shi = 0;
     for (int j = 0; j < NS; ++j) {
       const int v = 2 * j, h = 2 * j + 1;
-      const double rv = c[v] * m.re[v] - s[v] * m.im[v], iv = c[v] * m.im[v] + s[v] * m.re[v];
-      const double rh = c[h] * m.re[h] - s[h] * m.im[h], ih = c[h] * m.im[h] + s[h] * m.re[h];
+      double rv = c[v] * m.re[v] - s[v] * m.im[v], iv = c[v] * m.im[v] + s[v] * m.re[v];
+      double rh = c[h] * m.re[h] - s[h] * m.im[h], ih = c[h] * m.im[h] + s[h] * m.re[h];
+      if constexpr (DAMP) { rv *= gv; iv *= gv; rh *= gh; ih *= gh; }
       m.re[v] = rv; m.im[v] = iv; m.re[h] = rh; m.im[h] = ih;
       svr += rv; svi += iv; shr += rh; shi += ih;
     }
@@ -307,6 +325,12 @@ class PianoString {
       const double ar = xr * svr - xi * svi, ai = xr * svi + xi * svr;
       for (int j = 0; j < NS; ++j) { m.re[2 * j] += ar; m.im[2 * j] += ai; }
       svr += NS * ar; svi += NS * ai;
+    }
+    if (m.kxh != 0) {
+      const double yr = sub ? m.yrh : m.yr1, yi = sub ? m.yih : m.yi1;
+      const double ar = yr * shr - yi * shi, ai = yr * shi + yi * shr;
+      for (int j = 0; j < NS; ++j) { m.re[2 * j + 1] += ar; m.im[2 * j + 1] += ai; }
+      shr += NS * ar; shi += NS * ai;
     }
     if (m.kvv != 0 || m.khh != 0 || m.kvh != 0) {
       const double av = dt * m.kvv, ah = dt * m.khh, ax = dt * m.kvh;
@@ -333,8 +357,13 @@ class PianoString {
   double stepFreeN() {
     const double dt = 1.0 / sr_;
     double y = 0;
-    for (int n = 0; n < nModes_; ++n)
-      if (m_[n].on) y += stepMode<NS>(m_[n], m_[n].c1, m_[n].s1, dt);
+    if (gv_ == 1 && gh_ == 1) {
+      for (int n = 0; n < nModes_; ++n)
+        if (m_[n].on) y += stepMode<NS>(m_[n], m_[n].c1, m_[n].s1, dt);
+    } else {
+      for (int n = 0; n < nModes_; ++n)
+        if (m_[n].on) y += stepMode<NS, true>(m_[n], m_[n].c1, m_[n].s1, dt, false, gv_, gh_);
+    }
     return y;
   }
 
@@ -430,6 +459,7 @@ class PianoString {
   Mode m_[kMaxModes];
   double scale_ = 1;      // a common factor on every mode (the damper's extra loss)
   double extra_ = 1;      // per-sample factor of that extra loss
+  double gv_ = 1, gh_ = 1;  // per-sample factors of what each polarisation loses beyond the common part
   // hammer
   bool hammerOn_ = false, inContact_ = false;
   double Kj_[kMaxStrings] = {}, vh_ = 0, eta_ = 0, reach_ = 1e-12, hammerTime_ = 0;

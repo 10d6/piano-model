@@ -269,13 +269,13 @@ int main() {
     // 14. passive: with no internal loss the bridge can only take energy out (detuned trichord, both
     //     polarisations, Gvh^2 < Gv Gh), and with no bridge the energy stays
     pm::StringParams sp; sp.f0 = 98; sp.B = 2e-4; sp.Ms = 0.08; sp.b1 = 0; sp.b3 = 0; sp.strings = 3;
-    sp.detune[0] = -1; sp.detune[1] = 0.3; sp.detune[2] = 0.8; sp.hDetune = 0.5;
+    sp.detune[0] = -1; sp.detune[1] = 0.3; sp.detune[2] = 0.8; sp.Xh = -2e-4; sp.Xv = 1e-4;
     sp.Gv = 3e-4; sp.Gh = 1e-4; sp.Gvh = 1.5e-4;
     setupStrike(sp, 3.0);
     double prev = s.energy();
     bool down = true;
     for (int i = 0; i < 20; ++i) { run(0.1); const double e = s.energy(); down = down && e <= prev * (1 + 1e-9); prev = e; }
-    sp.Gv = sp.Gh = sp.Gvh = 0;
+    sp.Gv = sp.Gh = sp.Gvh = sp.Xv = sp.Xh = 0;
     setupStrike(sp, 3.0);
     const double e0 = s.energy();
     run(2.0);
@@ -323,13 +323,31 @@ int main() {
     // 15. one string: the cross-admittance hands the vertical motion to the horizontal, which then
     //     outlasts it (the bass's two-stage decay from polarisation alone)
     pm::StringParams sp; sp.f0 = 55; sp.B = 2e-4; sp.Ms = 0.2; sp.b1 = 0.2; sp.b3 = 0; sp.strings = 1;
-    sp.hDetune = 0.3; sp.Gv = 1.5e-4; sp.Gh = 2e-5; sp.Gvh = 4e-5;
+    sp.Xh = -1e-4; sp.Gv = 1.5e-4; sp.Gh = 2e-5; sp.Gvh = 4e-5;
     setupStrike(sp, 3.0);
     const double v0 = s.componentAmplitude(1, 0), h0 = s.componentAmplitude(1, 1);
     run(4.0);
     const double v1 = s.componentAmplitude(1, 0), h1 = s.componentAmplitude(1, 1);
     CHECK(h0 < 1e-3 * v0 && h1 > 0.3 * v1, "one string: horizontal %.0f dB below vertical at the strike, %.0f dB after 4 s",
           20 * std::log10(h0 / v0 + 1e-30), 20 * std::log10(h1 / v1));
+  }
+
+  {
+    // 16. a damper's loss per polarisation: each decays at its own added rate, frequencies unchanged
+    pm::StringParams sp; sp.f0 = 110; sp.B = 1.2e-4; sp.Ms = 0.1; sp.b1 = 0.3; sp.b3 = 0; sp.strings = 1;
+    pm::HammerParams hh; hh.mass = 0.009; hh.a = 2500; hh.p = 2.25; hh.tilt = 0.1;
+    s.prepare(48000);
+    sp.floor = 0;
+    s.clear(); s.setup(sp);
+    s.strike(hh, 2.0);
+    std::vector<float> buf(4800);
+    while (s.hammerActive()) s.process(buf.data(), 64, 0);
+    const double v0 = s.componentAmplitude(2, 0), h0 = s.componentAmplitude(2, 1);
+    s.setExtraLoss(12.0, 3.0);
+    s.process(buf.data(), 4800, 0);   // 0.1 s
+    const double v1 = s.componentAmplitude(2, 0), h1 = s.componentAmplitude(2, 1);
+    const double rv = std::log(v0 / v1) / 0.1, rh = std::log(h0 / h1) / 0.1;
+    CHECK(std::abs(rv - 12.3) < 1e-6 && std::abs(rh - 3.3) < 1e-6, "damper per polarisation: vertical %.4f /s, horizontal %.4f /s (expect 12.3, 3.3)", rv, rh);
   }
 
   // The tables: the hammer the synth plays on each key, at the Iowa fit's median speeds
@@ -375,6 +393,13 @@ int main() {
       CHECK(ok, "keys %d-%d: contact %.2f / %.2f / %.2f ms (KB §10.12: %.1f / %.1f / %.1f; within x1.6)", r.lo, r.hi,
             med[0], med[1], med[2], r.kb[0], r.kb[1], r.kb[2]);
     }
+    bool dampers = true;
+    for (int i = 0; i < 88; ++i) {
+      const bool damped = 21 + i <= 90;   // F#6
+      dampers = dampers && (damped ? T::kDamperRate[i] > 1 && T::kDamperRate[i] < 40 : T::kDamperRate[i] == 0) &&
+                T::kDamperDelay[i] >= 0.003 && T::kDamperDelay[i] <= 0.04;
+    }
+    CHECK(dampers, "dampers to F#6 (1-40 /s, landing 3-40 ms after key-up), none above");
     double top = 0;
     for (int m = 96; m <= 108; ++m) top = std::max(top, tc[m - 21][2]);
     CHECK(top < 1.0, "top octave (C7-C8) ff contact under 1 ms (longest %.2f ms; KB §3.2)", top);

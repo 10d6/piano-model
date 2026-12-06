@@ -82,7 +82,37 @@ def load_unison_fit():
     path = os.path.join(HERE, "data", "unison_fit.json")
     if os.path.exists(path):
         return json.load(open(path))
-    return dict(anchors=[21, 45, 69, 108], cents=[3.3, 1.2, 1.0, 1.0], h_detune_cents=0.3, gh_ratio=0.2, gvh_ratio=0.1, x_ratio=0.0, tilt=0.05, uneven=0.1)
+    return dict(anchors=[21, 45, 69, 108], cents=[3.3, 1.2, 1.0, 1.0], xh_ratio=0.0, gh_ratio=0.2, gvh_ratio=0.1, x_ratio=0.0, tilt=0.05, uneven=0.1)
+
+
+def load_damper_fit():
+    """tools/data/damper_fit.json (tools/fit_damper.py), or a first guess before it exists."""
+    path = os.path.join(HERE, "data", "damper_fit.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    return dict(v_fraction=1.0, h_fraction=1.0)
+
+
+def damper_measured(research):
+    """The VCSL Steinway B's release samples (piano_vcsl_steinway_b_release_notes.csv; median over
+    layers per key, smoothed): the damper's fast fall (dB/s, partials 1-6) and its landing after
+    key-up (s). The measured `delay_ms` is the time to fall 3 dB, so it includes the first 3 dB of the
+    fall itself; the landing is that less 3 dB / the fall rate."""
+    path = os.path.join(research, "data", "struck_string_measurements", "piano_vcsl_steinway_b_release_notes.csv")
+    rows = list(csv.DictReader(open(path)))
+    by = {}
+    for r in rows:
+        if r["delay_ms_med"] not in ("", "nan") and r["fast_db_s_med"] not in ("", "nan"):
+            by.setdefault(int(r["midi"]), []).append((float(r["delay_ms_med"]), -float(r["fast_db_s_med"])))
+    m = np.array(sorted(by))
+    delay = np.array([np.median([d for d, _ in by[k]]) for k in m])
+    fast = np.array([np.median([f for _, f in by[k]]) for k in m])
+    fs = np.exp(loess(m, np.log(np.maximum(fast, 1.0)), KEYS, half=8))
+    ds = loess(m, delay, KEYS, half=10)
+    edge = lambda v: np.where(KEYS < m.min(), v[KEYS == m.min()][0], np.where(KEYS > m.max(), v[KEYS == m.max()][0], v))
+    fs, ds = edge(fs), edge(ds)
+    landing = np.clip(ds - 3000.0 / fs, 3, 40) / 1000.0
+    return fs, landing
 
 
 def hammer_curves():
@@ -165,6 +195,20 @@ def main(research, out):
         d -= d.mean()
         strike_pattern[i, :n] = d / np.sqrt(np.mean(d ** 2))
     fit = load_unison_fit()
+    # dampers (KB §10.13-10.14): the VCSL Steinway B's, the same model as the Iowa piano; one broadband
+    # rate on every mode, up to F#6 (a grand's usual last damped key, KB §5.3)
+    # through E5, each key's measured fast fall (smoothed) less the string's own loss; above, where this
+    # Steinway's treble dampers grip weakly (KB §10.13), its rate law over its damped keys
+    fall, damp_delay = damper_measured(research)
+    law = 9.9 * (f0et / 100.0) ** 0.16
+    damp_rate = np.where(KEYS <= 76, np.maximum(fall / 8.686 - b1s, 1.0), law)
+    damp_rate = np.where(KEYS <= 90, damp_rate, 0.0)
+    dfit = load_damper_fit()
+    # the fitted correction to the measured bridge (fit_unison.py: the measured split comes from the
+    # two-stage partials, the bass's most bridge-loaded minority)
+    gs = np.exp(np.interp(KEYS, fit.get("g_anchors", [21, 60, 96]), np.log(fit.get("g_scale", [1.0, 1.0, 1.0]))))
+    bridge = bridge * gs
+    G = G * gs
     spread = np.exp(np.interp(KEYS, fit["anchors"], np.log(fit["cents"])))
 
     names = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
@@ -184,7 +228,7 @@ def main(research, out):
     h.append(arr("kB", B, "%.4e", "inharmonicity B, from partials 2-16 (smoothed in log)"))
     h.append(arr("kB1", b1s, "%.4f", "the strings' own loss b1 (1/s on amplitude): the aftersound's, ff"))
     h.append(arr("kB3", b3, "%.4e", "the strings' own loss b3 (s): sigma = b1 + b3 (2 pi f)^2, the aftersound's"))
-    h.append(arr("kBridgeRate", bridge, "%.4f", "what N strings moving together lose to the bridge (1/s): prompt b1 - aftersound b1"))
+    h.append(arr("kBridgeRate", bridge, "%.4f", "what N strings moving together lose to the bridge (1/s): (prompt b1 - aftersound b1) x the fitted scale"))
     h.append(arr("kBridgeG", G, "%.4e", "the bridge's vertical conductance (s/kg) giving that rate: kBridgeRate / (4 f0^2 Ms)"))
     h.append(arr("kStrings", strings, "%d", "strings per key"))
     h.append(arr("kUnisonCents", spread, "%.3f", "unison spread (cents RMS), tools/data/unison_fit.json"))
@@ -194,7 +238,11 @@ def main(research, out):
     h.append(f"// each key's felt unevenness per unit (seeded; zero mean, unit RMS): K_j = K / N (1 + kUneven x this)\ninline constexpr double kStrikePattern[88][3] = {{{body}\n}};\n")
     h.append(f"inline constexpr double kUneven = {fit.get('uneven', 0.0):.4f};         // felt unevenness (RMS fraction of K / N)\n")
     h.append(f"inline constexpr double kTilt = {fit.get('tilt', 0.0):.4f};           // the blow's horizontal share (sine of its tilt)\n")
-    h.append(f"inline constexpr double kHDetuneCents = {fit['h_detune_cents']:.4f};   // horizontal polarisation re vertical\n")
+    h.append(arr("kDamperRate", damp_rate, "%.4f", "the damper's added loss once landed (1/s on amplitude): VCSL Steinway B, its measured fall to E5, its law 9.9 (f0/100 Hz)^0.16 to F#6, 0 above"))
+    h.append(arr("kDamperDelay", damp_delay, "%.4f", "the damper's landing after key-up (s): VCSL Steinway B, the time to fall 3 dB less 3 dB at the fall rate, smoothed"))
+    h.append(f"inline constexpr double kDamperVFraction = {dfit['v_fraction']:.4f};  // the damper's rate on the vertical polarisation, as a fraction of kDamperRate\n")
+    h.append(f"inline constexpr double kDamperHFraction = {dfit['h_fraction']:.4f};  // and on the horizontal (tools/data/damper_fit.json)\n")
+    h.append(f"inline constexpr double kXhRatio = {fit.get('xh_ratio', 0.0):.4f};        // bridge: horizontal reactance / vertical conductance\n")
     h.append(f"inline constexpr double kGhRatio = {fit['gh_ratio']:.4f};        // bridge: horizontal / vertical conductance\n")
     h.append(f"inline constexpr double kGvhRatio = {fit['gvh_ratio']:.4f};       // bridge: cross term / vertical conductance\n")
     h.append(f"inline constexpr double kXRatio = {fit.get('x_ratio', 0.0):.4f};         // bridge: vertical reactance / conductance (> 0 spring-like)\n")

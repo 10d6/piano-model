@@ -4,7 +4,7 @@ the synth (piano_model_render, velocity 110 = ff, no damper: the key is held), s
 ff recording's peak level, add white noise at that recording's measured floor (analysis only: the
 synth makes no noise), and run instrument-research's tools/analysis/piano_partials.py on the
 result, unmodified. Then the per-register summary tools/fit_unison.py fits to: the fraction of
-partials (n <= 16) with a two-stage decay, the prompt's drop, knee and slope, the aftersound's
+partials (n <= 40) with a two-stage decay, the prompt's drop, knee and slope, the aftersound's
 slope, and the beat rate of partials 1-4 (over the same keys and partials as Iowa's).
 
 Usage: python3 -I tools/check_decay.py <instrument-research> <build dir> [--step=N] [--out=dir]
@@ -40,7 +40,7 @@ def main():
     notes = pd.read_csv(os.path.join(d, "piano_iowa_notes.csv"))
     notes = notes[notes.dyn == "ff"].groupby("midi").first()
     parts = pd.read_csv(os.path.join(d, "piano_iowa_partials.csv"))
-    parts = parts[(parts.dyn == "ff") & (parts.n <= 16)]
+    parts = parts[(parts.dyn == "ff") & (parts.n <= 40)]
     keys = [m for m in range(22, 104, step) if m in notes.index and (parts.midi == m).any()]
     rng = np.random.default_rng(1)
     files = []
@@ -63,7 +63,7 @@ def main():
     subprocess.run([sys.executable, "-I", pp, f"--procs={os.cpu_count() or 1}", prefix] + files, check=True,
                    capture_output=True)
     mp = pd.read_csv(prefix + "_partials.csv")
-    mp = mp[mp.n <= 16]
+    mp = mp[mp.n <= 40]
     sys.path.insert(0, HERE)
     from fit_unison import Fitter
     def rows(df, m, ns=None):
@@ -74,12 +74,12 @@ def main():
     iowa = Fitter.summary([(m, rows(parts, m)) for m in keys])
     model = Fitter.summary([(m, rows(mp, m, set(parts[parts.midi == m].n))) for m in keys])
     print(f"{len(keys)} keys, rendered and measured in {out}")
-    print("| keys | partials (Iowa / model) | two-stage | prompt drop dB | knee s | prompt dB/s | aftersound dB/s | beat Hz (p1-4) |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| keys | partials (Iowa / model) | two-stage | prompt drop dB | knee s | prompt dB/s | aftersound dB/s | s20, all partials dB/s | beat Hz (p1-4) |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for name, t in iowa.items():
         mm = model[name]
         print(f"| {name} | {t['n']} / {mm['n']} | {t['two']:.2f} / {mm['two']:.2f} | {t['drop']:.1f} / {mm['drop']:.1f} | "
-              f"{t['tk']:.2f} / {mm['tk']:.2f} | {t['s1']:.1f} / {mm['s1']:.1f} | {t['s2']:.1f} / {mm['s2']:.1f} | "
+              f"{t['tk']:.2f} / {mm['tk']:.2f} | {t['s1']:.1f} / {mm['s1']:.1f} | {t['s2']:.1f} / {mm['s2']:.1f} | {t['s20']:.1f} / {mm['s20']:.1f} | "
               f"{t['beat']:.2f} / {mm['beat']:.2f} |")
 
 
