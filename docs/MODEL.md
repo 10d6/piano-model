@@ -365,15 +365,14 @@ for `--compare`):
 
 ## Speed
 
-One core, native (what the plugin runs), milestone 3: ≈ 10× realtime over the checks, 11× on
-`tests/demo.json`, **1.3–1.4× on a pedalled glissando over all 88 keys** (`tests/glissando-pedal.json`,
-the worst case): **below the 2× target** (PLAN.md §6). Milestone 2's build measures 1.6–1.9× on the
-same machine today (1.9–2.0 when first measured), so ≈ 20–25 % of the drop is milestone 3's: the bass's
-partials now ring as long as the recordings' (more of them alive at once under the pedal) and the
-second reactive step. An undamped string doesn't pay for the damper's factors (a compile-time
-variant of the step). A higher cull floor (≈ −104 dBFS) buys ≈ 20 % at −63 dB re peak in the render:
-not enough, and not taken. The fix is structural (the modes laid out so the compiler vectorises
-across partials): the next PR, before the soundboard adds its own cost. A profile puts ≈ 80 % of the
-time in the free-running modes and ≈ 1.4 % in the oversampled strikes.
+One core, native (what the plugin runs): ≈ 22× realtime over the checks, 28× on `tests/demo.json`,
+**2.9–3.5× on a pedalled glissando over all 88 keys** (`tests/glissando-pedal.json`, the worst case),
+above the 2× target (PLAN.md §6). The modes are laid out by component across partials (one array per
+component and coefficient), so each step is a loop over partials with no dependence between them, which
+the compiler vectorises; each partial's output goes to a scratch array summed in order, so the renders
+are bit-identical to the earlier layout's. The loop stops at the highest partial still sounding. Culled
+partials are zero and stay zero, so the loop needs no branch. On the same machine in the same session,
+milestone 3's layout measures 1.7× on the glissando and 14× on the demo. Partials below ≈ −114 dBFS are
+culled, and an undamped string doesn't pay for the damper's factors (a compile-time variant of the step).
 
-In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 2.8× on the demo.
+In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 2.9× on the demo, 0.3× on the glissando.

@@ -131,30 +131,31 @@ class PianoString {
       const double stiff = std::sqrt(1.0 + s.B * k * k);
       const double f = k * s.f0 * stiff;
       if (f >= fTop && n > 0) break;
-      Mode& m = m_[n];
-      m.w = 2 * kPi * f;
-      m.phi = std::sin(k * kPi * s.x0);
-      const double sig = s.b1 + s.b3 * m.w * m.w;
+      w_[n] = 2 * kPi * f;
+      phi_[n] = std::sin(k * kPi * s.x0);
+      const double sig = s.b1 + s.b3 * w_[n] * w_[n];
       // bridge force per unit displacement: T n pi / L cos(n pi), T / L = 4 f0^2 m_s
-      m.kappa = 4.0 * s.f0 * s.f0 * ms_ * kPi * k * ((n % 2) ? 1.0 : -1.0);
+      kappa_[n] = 4.0 * s.f0 * s.f0 * ms_ * kPi * k * ((n % 2) ? 1.0 : -1.0);
       const double c = 4.0 * s.f0 * s.f0 * ms_ / (stiff * stiff);
-      m.kvv = c * s.Gv; m.kvh = c * s.Gvh; m.khh = c * s.Gh; m.kx = c * s.Xv; m.kxh = c * s.Xh;
-      const double lift = s.promptTuned ? ns_ * m.kx : 0.0;   // rad/s
-      m.xr1 = (std::cos(ns_ * m.kx * dt) - 1) / ns_; m.xi1 = -std::sin(ns_ * m.kx * dt) / ns_;
-      m.xrh = (std::cos(ns_ * m.kx * h) - 1) / ns_;  m.xih = -std::sin(ns_ * m.kx * h) / ns_;
-      m.yr1 = (std::cos(ns_ * m.kxh * dt) - 1) / ns_; m.yi1 = -std::sin(ns_ * m.kxh * dt) / ns_;
-      m.yrh = (std::cos(ns_ * m.kxh * h) - 1) / ns_;  m.yih = -std::sin(ns_ * m.kxh * h) / ns_;
+      kvv_[n] = c * s.Gv; kvh_[n] = c * s.Gvh; khh_[n] = c * s.Gh;
+      const double kx = c * s.Xv, kxh = c * s.Xh;
+      const double lift = s.promptTuned ? ns_ * kx : 0.0;   // rad/s
+      xr1_[n] = (std::cos(ns_ * kx * dt) - 1) / ns_; xi1_[n] = -std::sin(ns_ * kx * dt) / ns_;
+      xrh_[n] = (std::cos(ns_ * kx * h) - 1) / ns_;  xih_[n] = -std::sin(ns_ * kx * h) / ns_;
+      yr1_[n] = (std::cos(ns_ * kxh * dt) - 1) / ns_; yi1_[n] = -std::sin(ns_ * kxh * dt) / ns_;
+      yrh_[n] = (std::cos(ns_ * kxh * h) - 1) / ns_;  yih_[n] = -std::sin(ns_ * kxh * h) / ns_;
       for (int i = 0; i < nc_; ++i) {
-        const double w = m.w * ratio[i] + lift;
-        m.wc[i] = w;
+        const double w = w_[n] * ratio[i] + lift;
+        wc_[i][n] = w;
         const double d1 = std::exp(-sig * dt), dh = std::exp(-sig * h);
-        m.c1[i] = d1 * std::cos(w * dt); m.s1[i] = d1 * std::sin(w * dt);
-        m.ch[i] = dh * std::cos(w * h);  m.sh[i] = dh * std::sin(w * h);
+        c1_[i][n] = d1 * std::cos(w * dt); s1_[i][n] = d1 * std::sin(w * dt);
+        ch_[i][n] = dh * std::cos(w * h);  sh_[i][n] = dh * std::sin(w * h);
       }
       ++n;
     }
-    for (int i = n; i < nModes_; ++i) clearMode(m_[i]);
+    for (int i = n; i < nModes_; ++i) clearMode(i);
     nModes_ = n;
+    top_ = std::min(top_, nModes_);
   }
 
   // Strike the strings now with this hammer at speed v (m/s). Ringing strings are struck as they are.
@@ -176,7 +177,8 @@ class PianoString {
     hammerOn_ = true;
     hammerTime_ = 0;
     stats_ = {};
-    for (int n = 0; n < nModes_; ++n) m_[n].on = true;
+    for (int n = 0; n < nModes_; ++n) on_[n] = true;
+    top_ = nModes_;
   }
 
   // Extra loss (1/s on amplitude) on every mode's vertical and horizontal motion, e.g. a damper: no
@@ -205,49 +207,37 @@ class PianoString {
   // The output's amplitude envelope (N): root-sum-square over partials of |bridge term|.
   double level() const {
     double e = 0;
-    for (int n = 0; n < nModes_; ++n) {
-      const Mode& m = m_[n];
-      if (!m.on) continue;
-      double re = 0, im = 0;
-      for (int j = 0; j < ns_; ++j) {
-        re += m.re[2 * j] + hOut_ * m.re[2 * j + 1];
-        im += m.im[2 * j] + hOut_ * m.im[2 * j + 1];
-      }
-      e += m.kappa * m.kappa * (re * re + im * im);
+    for (int n = 0; n < top_; ++n) {
+      if (!on_[n]) continue;
+      double re, im;
+      partialSum(n, re, im);
+      e += kappa_[n] * kappa_[n] * (re * re + im * im);
     }
     return std::sqrt(e) * scale_;
   }
 
   // Partial n's output as a complex amplitude (N): |.| is its envelope (beats included).
   void partialOutput(int n, double& re, double& im) const {
-    const Mode& m = m_[n];
-    re = im = 0;
-    for (int j = 0; j < ns_; ++j) {
-      re += m.re[2 * j] + hOut_ * m.re[2 * j + 1];
-      im += m.im[2 * j] + hOut_ * m.im[2 * j + 1];
-    }
-    re *= m.kappa * scale_;
-    im *= m.kappa * scale_;
+    partialSum(n, re, im);
+    re *= kappa_[n] * scale_;
+    im *= kappa_[n] * scale_;
   }
 
   // Mode n's vertical displacement amplitude (m) on string j, or summed over the strings (j < 0).
   double modeAmplitude(int n, int j = -1) const {
-    const Mode& m = m_[n];
     double re = 0, im = 0;
     for (int s = 0; s < ns_; ++s)
-      if (j < 0 || s == j) { re += m.re[2 * s]; im += m.im[2 * s]; }
+      if (j < 0 || s == j) { re += re_[2 * s][n]; im += im_[2 * s][n]; }
     if (j < 0 && ns_ > 1) return std::sqrt(re * re + im * im) * scale_ / ns_;
     return std::sqrt(re * re + im * im) * scale_;
   }
-  double componentAmplitude(int n, int comp) const {
-    return std::hypot(m_[n].re[comp], m_[n].im[comp]) * scale_;
-  }
-  double modeFreq(int n) const { return m_[n].w / (2 * kPi); }
+  double componentAmplitude(int n, int comp) const { return std::hypot(re_[comp][n], im_[comp][n]) * scale_; }
+  double modeFreq(int n) const { return w_[n] / (2 * kPi); }
   int modes() const { return nModes_; }
   int strings() const { return ns_; }
   int activeModes() const {
     int c = 0;
-    for (int n = 0; n < nModes_; ++n) c += m_[n].on;
+    for (int n = 0; n < nModes_; ++n) c += on_[n];
     return c;
   }
   bool hammerActive() const { return hammerOn_; }
@@ -259,39 +249,41 @@ class PianoString {
     double e = 0;
     for (int n = 0; n < nModes_; ++n)
       for (int i = 0; i < nc_; ++i)
-        e += m_[n].wc[i] * m_[n].wc[i] * (m_[n].re[i] * m_[n].re[i] + m_[n].im[i] * m_[n].im[i]);
+        e += wc_[i][n] * wc_[i][n] * (re_[i][n] * re_[i][n] + im_[i][n] * im_[i][n]);
     return 0.25 * ms_ * e * scale_ * scale_;
   }
 
   void clear() {
-    for (int n = 0; n < kMaxModes; ++n) clearMode(m_[n]);
+    for (int n = 0; n < kMaxModes; ++n) clearMode(n);
     scale_ = 1;
     extra_ = 1;
     gv_ = gh_ = 1;
     hammerOn_ = false;
+    top_ = 0;
   }
 
  private:
-  struct Mode {
-    double w = 0, phi = 0, kappa = 0;
-    double kvv = 0, kvh = 0, khh = 0, kx = 0, kxh = 0;      // c_n G, c_n X (1/s)
-    double xr1 = 0, xi1 = 0, xrh = 0, xih = 0;               // exact reactive step: (e^{-i N c X dt} - 1) / N
-    double yr1 = 0, yi1 = 0, yrh = 0, yih = 0;               // the same for the horizontal
-    double wc[kMaxComps] = {};
-    double c1[kMaxComps] = {}, s1[kMaxComps] = {}, ch[kMaxComps] = {}, sh[kMaxComps] = {};
-    double re[kMaxComps] = {}, im[kMaxComps] = {};          // z = q - i q'/w: q = re
-    bool on = false;
-  };
+  // Layout: every per-partial quantity is an array over the partials, and each component's state
+  // and coefficients one array over the partials too, so each step is a loop over partials with no
+  // dependence between them, which the compiler vectorises.
 
-  static void clearMode(Mode& m) {
-    for (int i = 0; i < kMaxComps; ++i) m.re[i] = m.im[i] = 0;
-    m.on = false;
+  void clearMode(int n) {
+    for (int i = 0; i < kMaxComps; ++i) re_[i][n] = im_[i][n] = 0;
+    on_[n] = false;
+  }
+
+  void partialSum(int n, double& re, double& im) const {
+    re = im = 0;
+    for (int j = 0; j < ns_; ++j) {
+      re += re_[2 * j][n] + hOut_ * re_[2 * j + 1][n];
+      im += im_[2 * j][n] + hOut_ * im_[2 * j + 1][n];
+    }
   }
 
   void normalize() {
     if (scale_ == 1) return;
-    for (int n = 0; n < nModes_; ++n)
-      for (int i = 0; i < nc_; ++i) { m_[n].re[i] *= scale_; m_[n].im[i] *= scale_; }
+    for (int i = 0; i < nc_; ++i)
+      for (int n = 0; n < nModes_; ++n) { re_[i][n] *= scale_; im_[i][n] *= scale_; }
     scale_ = 1;
   }
 
@@ -299,72 +291,71 @@ class PianoString {
   void contactDisplacements(double* y) const {
     for (int j = 0; j < ns_; ++j) y[j] = 0;
     for (int n = 0; n < nModes_; ++n)
-      for (int j = 0; j < ns_; ++j) y[j] += m_[n].phi * (cosT_ * m_[n].re[2 * j] + tilt_ * m_[n].re[2 * j + 1]);
+      for (int j = 0; j < ns_; ++j) y[j] += phi_[n] * (cosT_ * re_[2 * j][n] + tilt_ * re_[2 * j + 1][n]);
     for (int j = 0; j < ns_; ++j) y[j] *= scale_;
   }
 
-  // One step of mode m: rotation by (c, s), then the bridge over dt: its reactive part exactly
-  // (z_j += (e^{-i N c X dt} - 1) / N S, unitary), its conductances as an explicit drain (passive at
-  // these rates). Returns the output term. NS (the number of strings) is a compile-time constant so
-  // the loops over the strings unroll; DAMP (a damper's per-polarisation factors gv, gh in play) too,
-  // so an undamped string doesn't pay for them.
-  template <int NS, bool DAMP = false>
-  inline double stepMode(Mode& m, const double* c, const double* s, double dt, bool sub = false, double gv = 1,
-                         double gh = 1) {
-    double svr = 0, svi = 0, shr = 0, shi = 0;
-    for (int j = 0; j < NS; ++j) {
-      const int v = 2 * j, h = 2 * j + 1;
-      double rv = c[v] * m.re[v] - s[v] * m.im[v], iv = c[v] * m.im[v] + s[v] * m.re[v];
-      double rh = c[h] * m.re[h] - s[h] * m.im[h], ih = c[h] * m.im[h] + s[h] * m.re[h];
-      if constexpr (DAMP) { rv *= gv; iv *= gv; rh *= gh; ih *= gh; }
-      m.re[v] = rv; m.im[v] = iv; m.re[h] = rh; m.im[h] = ih;
-      svr += rv; svi += iv; shr += rh; shi += ih;
-    }
-    if (m.kx != 0) {
-      const double xr = sub ? m.xrh : m.xr1, xi = sub ? m.xih : m.xi1;
-      const double ar = xr * svr - xi * svi, ai = xr * svi + xi * svr;
-      for (int j = 0; j < NS; ++j) { m.re[2 * j] += ar; m.im[2 * j] += ai; }
-      svr += NS * ar; svi += NS * ai;
-    }
-    if (m.kxh != 0) {
-      const double yr = sub ? m.yrh : m.yr1, yi = sub ? m.yih : m.yi1;
-      const double ar = yr * shr - yi * shi, ai = yr * shi + yi * shr;
-      for (int j = 0; j < NS; ++j) { m.re[2 * j + 1] += ar; m.im[2 * j + 1] += ai; }
-      shr += NS * ar; shi += NS * ai;
-    }
-    if (m.kvv != 0 || m.khh != 0 || m.kvh != 0) {
-      const double av = dt * m.kvv, ah = dt * m.khh, ax = dt * m.kvh;
+  // One step of partials [0, top): each component's rotation by (c, s), then the bridge over dt: its
+  // reactive parts exactly (z_j += (e^{-i N c X dt} - 1) / N S, unitary), its conductances as an
+  // explicit drain (passive at these rates). Each partial's output term goes to y_[n]. NS (the
+  // number of strings) and DAMP (a damper's per-polarisation factors gv, gh in play) are
+  // compile-time constants, so the loops over the strings unroll and an undamped string doesn't pay
+  // for the damper. Partials that have been culled are zero and stay zero.
+  template <int NS, bool DAMP, bool SUB>
+  void stepAll(double dt, double gv = 1, double gh = 1) {
+    double (*__restrict C)[kMaxModes] = SUB ? ch_ : c1_;
+    double (*__restrict S)[kMaxModes] = SUB ? sh_ : s1_;
+    const double* __restrict xr = SUB ? xrh_ : xr1_;
+    const double* __restrict xi = SUB ? xih_ : xi1_;
+    const double* __restrict yr = SUB ? yrh_ : yr1_;
+    const double* __restrict yi = SUB ? yih_ : yi1_;
+    const double hOut = hOut_;
+    const int top = top_;
+    for (int n = 0; n < top; ++n) {
+      double svr = 0, svi = 0, shr = 0, shi = 0;
+      for (int j = 0; j < NS; ++j) {
+        const int v = 2 * j, h = 2 * j + 1;
+        double rv = C[v][n] * re_[v][n] - S[v][n] * im_[v][n], iv = C[v][n] * im_[v][n] + S[v][n] * re_[v][n];
+        double rh = C[h][n] * re_[h][n] - S[h][n] * im_[h][n], ih = C[h][n] * im_[h][n] + S[h][n] * re_[h][n];
+        if constexpr (DAMP) { rv *= gv; iv *= gv; rh *= gh; ih *= gh; }
+        re_[v][n] = rv; im_[v][n] = iv; re_[h][n] = rh; im_[h][n] = ih;
+        svr += rv; svi += iv; shr += rh; shi += ih;
+      }
+      {
+        const double ar = xr[n] * svr - xi[n] * svi, ai = xr[n] * svi + xi[n] * svr;
+        for (int j = 0; j < NS; ++j) { re_[2 * j][n] += ar; im_[2 * j][n] += ai; }
+        svr += NS * ar; svi += NS * ai;
+      }
+      {
+        const double ar = yr[n] * shr - yi[n] * shi, ai = yr[n] * shi + yi[n] * shr;
+        for (int j = 0; j < NS; ++j) { re_[2 * j + 1][n] += ar; im_[2 * j + 1][n] += ai; }
+        shr += NS * ar; shi += NS * ai;
+      }
+      const double av = dt * kvv_[n], ah = dt * khh_[n], ax = dt * kvh_[n];
       const double dvr = av * svr + ax * shr, dvi = av * svi + ax * shi;   // drain on vertical
       const double dhr = ax * svr + ah * shr, dhi = ax * svi + ah * shi;   // drain on horizontal
       for (int j = 0; j < NS; ++j) {
-        m.re[2 * j] -= dvr; m.im[2 * j] -= dvi;
-        m.re[2 * j + 1] -= dhr; m.im[2 * j + 1] -= dhi;
+        re_[2 * j][n] -= dvr; im_[2 * j][n] -= dvi;
+        re_[2 * j + 1][n] -= dhr; im_[2 * j + 1][n] -= dhi;
       }
       svr -= NS * dvr; shr -= NS * dhr;   // (only the real parts are needed for the output)
+      y_[n] = kappa_[n] * (svr + hOut * shr);
     }
-    return m.kappa * (svr + hOut_ * shr);
   }
 
-  double step(Mode& m, const double* c, const double* s, double dt, bool sub) {
-    switch (ns_) {
-      case 1: return stepMode<1>(m, c, s, dt, sub);
-      case 2: return stepMode<2>(m, c, s, dt, sub);
-      default: return stepMode<3>(m, c, s, dt, sub);
-    }
+  // The output: the partials' terms summed in order.
+  double sumOutput() const {
+    double y = 0;
+    for (int n = 0; n < top_; ++n) y += y_[n];
+    return y;
   }
 
   template <int NS>
   double stepFreeN() {
     const double dt = 1.0 / sr_;
-    double y = 0;
-    if (gv_ == 1 && gh_ == 1) {
-      for (int n = 0; n < nModes_; ++n)
-        if (m_[n].on) y += stepMode<NS>(m_[n], m_[n].c1, m_[n].s1, dt);
-    } else {
-      for (int n = 0; n < nModes_; ++n)
-        if (m_[n].on) y += stepMode<NS, true>(m_[n], m_[n].c1, m_[n].s1, dt, false, gv_, gh_);
-    }
-    return y;
+    if (gv_ == 1 && gh_ == 1) stepAll<NS, false, false>(dt);
+    else stepAll<NS, true, false>(dt, gv_, gh_);
+    return sumOutput();
   }
 
   double stepFree() {
@@ -372,6 +363,14 @@ class PianoString {
       case 1: return stepFreeN<1>();
       case 2: return stepFreeN<2>();
       default: return stepFreeN<3>();
+    }
+  }
+
+  void stepSub(double h) {
+    switch (ns_) {
+      case 1: stepAll<1, false, true>(h); break;
+      case 2: stepAll<2, false, true>(h); break;
+      default: stepAll<3, false, true>(h); break;
     }
   }
 
@@ -383,13 +382,11 @@ class PianoString {
     double y = 0;
     for (int st = 0; st < sub_; ++st) {
       kickAll(0.5 * h, kick);
+      stepSub(h);
+      y = sumOutput();
       double ys[kMaxStrings] = {};
-      y = 0;
-      for (int n = 0; n < nModes_; ++n) {
-        Mode& m = m_[n];
-        y += step(m, m.ch, m.sh, h, true);
-        for (int j = 0; j < ns_; ++j) ys[j] += m.phi * (cosT_ * m.re[2 * j] + tilt_ * m.re[2 * j + 1]);
-      }
+      for (int n = 0; n < nModes_; ++n)
+        for (int j = 0; j < ns_; ++j) ys[j] += phi_[n] * (cosT_ * re_[2 * j][n] + tilt_ * re_[2 * j + 1][n]);
       eta_ += vh_ * h;
       bool any = false;
       double ftot = 0, gapMin = 1e30;
@@ -414,8 +411,8 @@ class PianoString {
         stats_.exitSpeed = vh_;
         // the rest of this audio sample at the sub-step rate keeps the time exact
         for (int r = st + 1; r < sub_; ++r) {
-          y = 0;
-          for (int n = 0; n < nModes_; ++n) y += step(m_[n], m_[n].ch, m_[n].sh, h, true);
+          stepSub(h);
+          y = sumOutput();
         }
         break;
       }
@@ -427,36 +424,48 @@ class PianoString {
     double ftot = 0;
     for (int j = 0; j < ns_; ++j) ftot += force_[j];
     if (ftot == 0) return;
-    for (int n = 0; n < nModes_; ++n) {
-      Mode& m = m_[n];
-      for (int j = 0; j < ns_; ++j)
-        if (force_[j] != 0) {                                   // u += ..., z = q - i u
-          m.im[2 * j] -= hk * kick * m.phi * cosT_ * force_[j] / m.wc[2 * j];
-          if (tilt_ != 0) m.im[2 * j + 1] -= hk * kick * m.phi * tilt_ * force_[j] / m.wc[2 * j + 1];
-        }
+    for (int j = 0; j < ns_; ++j) {
+      if (force_[j] == 0) continue;                             // u += ..., z = q - i u
+      const double fv = hk * kick * cosT_ * force_[j], fh = hk * kick * tilt_ * force_[j];
+      for (int n = 0; n < nModes_; ++n) {
+        im_[2 * j][n] -= fv * phi_[n] / wc_[2 * j][n];
+        if (tilt_ != 0) im_[2 * j + 1][n] -= fh * phi_[n] / wc_[2 * j + 1][n];
+      }
     }
     vh_ -= hk * ftot / hm_.mass;
   }
 
-  // Skip partials that have decayed below the floor (checked once per block, after the strike).
+  // Skip partials that have decayed below the floor (checked once per block, after the strike), and
+  // shorten the loops to the highest partial still sounding.
   void cull() {
-    for (int n = 0; n < nModes_; ++n) {
-      Mode& m = m_[n];
-      if (!m.on) continue;
-      const double f2 = sp_.floor * sp_.floor / (m.kappa * m.kappa * scale_ * scale_ + 1e-300);
+    for (int n = 0; n < top_; ++n) {
+      if (!on_[n]) continue;
+      const double f2 = sp_.floor * sp_.floor / (kappa_[n] * kappa_[n] * scale_ * scale_ + 1e-300);
       double e = 0;
-      for (int i = 0; i < nc_; ++i) e = std::max(e, m.re[i] * m.re[i] + m.im[i] * m.im[i]);
-      if (e < f2) { clearMode(m); }
+      for (int i = 0; i < nc_; ++i) e = std::max(e, re_[i][n] * re_[i][n] + im_[i][n] * im_[i][n]);
+      if (e < f2) clearMode(n);
     }
+    while (top_ > 0 && !on_[top_ - 1]) --top_;
   }
 
   StringParams sp_;
   HammerParams hm_;
   double sr_ = 48000;
   int sub_ = 4;
-  int nModes_ = 0, ns_ = 1, nc_ = 2;
+  int nModes_ = 0, ns_ = 1, nc_ = 2, top_ = 0;
   double ms_ = 0.02, hOut_ = 0;
-  Mode m_[kMaxModes];
+  // per partial
+  double w_[kMaxModes] = {}, phi_[kMaxModes] = {}, kappa_[kMaxModes] = {};
+  double kvv_[kMaxModes] = {}, kvh_[kMaxModes] = {}, khh_[kMaxModes] = {};       // c_n G (1/s)
+  double xr1_[kMaxModes] = {}, xi1_[kMaxModes] = {}, xrh_[kMaxModes] = {}, xih_[kMaxModes] = {};   // exact reactive step:
+  double yr1_[kMaxModes] = {}, yi1_[kMaxModes] = {}, yrh_[kMaxModes] = {}, yih_[kMaxModes] = {};   // (e^{-i N c X dt} - 1) / N
+  bool on_[kMaxModes] = {};
+  double y_[kMaxModes] = {};       // each partial's output term this step
+  // per component and partial
+  double wc_[kMaxComps][kMaxModes] = {};
+  double c1_[kMaxComps][kMaxModes] = {}, s1_[kMaxComps][kMaxModes] = {};
+  double ch_[kMaxComps][kMaxModes] = {}, sh_[kMaxComps][kMaxModes] = {};
+  double re_[kMaxComps][kMaxModes] = {}, im_[kMaxComps][kMaxModes] = {};   // z = q - i q'/w: q = re
   double scale_ = 1;      // a common factor on every mode (the damper's extra loss)
   double extra_ = 1;      // per-sample factor of that extra loss
   double gv_ = 1, gh_ = 1;  // per-sample factors of what each polarisation loses beyond the common part
