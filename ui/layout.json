@@ -22,6 +22,12 @@
       "title": "Strings",
       "controls": [
         {
+          "param": "string.unison"
+        },
+        {
+          "param": "bridge.coupling"
+        },
+        {
           "param": "string.stiffness"
         },
         {

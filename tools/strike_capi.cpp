@@ -16,7 +16,7 @@ int pm_strike(double f0, double B, double x, double r, double a, double p, doubl
   static pm::PianoString s;   // ~16 kB of state: keep it off the ctypes caller's stack
   s.prepare(fs, fs);
   pm::StringParams sp;
-  sp.f0 = f0; sp.B = B; sp.x0 = x; sp.Ms = 1.0 / r; sp.b1 = 0; sp.b3 = 0;
+  sp.f0 = f0; sp.B = B; sp.x0 = x; sp.Ms = 1.0 / r; sp.b1 = 0; sp.b3 = 0; sp.floor = 0;
   sp.fMax = std::min(fmax, 0.45 * fs);
   s.clear();
   s.setup(sp);
@@ -35,6 +35,46 @@ int pm_strike(double f0, double B, double x, double r, double a, double p, doubl
   stats[2] = s.stats().exitSpeed;
   stats[3] = s.modes();
   return s.modes();
+}
+
+}
+
+extern "C" {
+
+// Render one key and write each of its first nPart partials' output envelopes (N, |complex
+// amplitude|, beats included) every `hop` seconds for `seconds`, into env[n * frames + i].
+// k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, hDetune, Gv, Gh, Gvh, fMax, Xv
+// h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2.  Returns frames written.
+int pm_note_env(const double* k, const double* h, double sr, double seconds, double hop, int nPart,
+                double* env) {
+  static pm::PianoString s;
+  s.prepare(sr);
+  pm::StringParams sp;
+  sp.f0 = k[0]; sp.B = k[1]; sp.x0 = k[2]; sp.Ms = k[3]; sp.b1 = k[4]; sp.b3 = k[5];
+  sp.strings = int(k[6]); sp.detune[0] = k[7]; sp.detune[1] = k[8]; sp.detune[2] = k[9];
+  sp.hDetune = k[10]; sp.Gv = k[11]; sp.Gh = k[12]; sp.Gvh = k[13]; sp.fMax = k[14]; sp.Xv = k[15]; sp.floor = 0;
+  s.clear();
+  s.setup(sp);
+  pm::HammerParams hp;
+  hp.mass = h[0]; hp.p = h[1]; hp.a = h[2]; hp.tilt = h[4];
+  hp.uneven[0] = h[5]; hp.uneven[1] = h[6]; hp.uneven[2] = h[7];
+  s.strike(hp, h[3]);
+  const int step = std::max(1, int(hop * sr + 0.5));
+  const int frames = int(seconds / hop);
+  float buf[4096];
+  for (int f = 0; f < frames; ++f) {
+    for (int n = 0; n < nPart; ++n) {
+      double re = 0, im = 0;
+      if (n < s.modes()) s.partialOutput(n, re, im);
+      env[n * frames + f] = std::hypot(re, im);
+    }
+    for (int done = 0; done < step;) {
+      const int c = std::min(step - done, 4096);
+      s.process(buf, c, 0.0);
+      done += c;
+    }
+  }
+  return frames;
 }
 
 }

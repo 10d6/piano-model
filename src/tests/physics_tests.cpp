@@ -28,7 +28,7 @@ static std::vector<double> strike(double f0, double B, double x, double r, doubl
                                   int n, pm::StrikeStats* st = nullptr, double outRate = 0) {
   s.prepare(outRate > 0 ? outRate : fs, fs);
   pm::StringParams sp;
-  sp.f0 = f0; sp.B = B; sp.x0 = x; sp.Ms = 1.0 / r; sp.b1 = 0; sp.b3 = 0;
+  sp.f0 = f0; sp.B = B; sp.x0 = x; sp.Ms = 1.0 / r; sp.b1 = 0; sp.b3 = 0; sp.floor = 0;
   s.clear();
   s.setup(sp);
   pm::HammerParams h;
@@ -165,7 +165,7 @@ int main() {
   {
     const double sr = 48000;
     s.prepare(sr);
-    pm::StringParams sp; sp.f0 = 110; sp.B = 1.2e-4; sp.Ms = 0.1; sp.b1 = 0.4; sp.b3 = 2e-9;
+    pm::StringParams sp; sp.f0 = 110; sp.B = 1.2e-4; sp.Ms = 0.1; sp.b1 = 0.4; sp.b3 = 2e-9; sp.floor = 0;
     s.clear(); s.setup(sp);
     pm::HammerParams h; h.mass = 0.009; h.a = 2500; h.p = 2.25;
     s.strike(h, 2.0);
@@ -209,6 +209,127 @@ int main() {
       left = left && !s.hammerActive();
     }
     CHECK(finite && left, "20 restrikes 90 ms apart: finite, hammer always leaves (level %.3g N)", s.level());
+  }
+
+  // Coupled strings at the bridge (milestone 2)
+  std::printf("Strings coupled at the bridge\n");
+  // partial n's envelope (|complex output|) now, and after running t seconds
+  auto envelope = [](int n) { double re, im; s.partialOutput(n, re, im); return std::hypot(re, im); };
+  auto run = [](double sec) {
+    std::vector<float> buf(480);
+    const int blocks = int(sec * 100 + 0.5);
+    for (int i = 0; i < blocks; ++i) { std::fill(buf.begin(), buf.end(), 0.f); s.process(buf.data(), 480, 0); }
+  };
+  auto setupStrike = [](pm::StringParams sp, double v) {
+    s.prepare(48000);
+    sp.floor = 0;
+    s.clear(); s.setup(sp);
+    pm::HammerParams h; h.mass = 0.009; h.a = 3500; h.p = 2.25;
+    s.strike(h, v);
+    std::vector<float> buf(64);
+    while (s.hammerActive()) { std::fill(buf.begin(), buf.end(), 0.f); s.process(buf.data(), 64, 0); }
+  };
+  {
+    // 12. one string on a conductance G decays at b1 + c G, c = 4 f0^2 m_s / (1 + B n^2)  (KB §4.3:
+    //     sigma = 2 f0 Z0 Re Y); N tuned strings struck alike decay at b1 + N c G (Weinreich's prompt)
+    double worst = 0;
+    for (int N = 1; N <= 3; ++N) {
+      pm::StringParams sp; sp.f0 = 261.6; sp.B = 3e-4; sp.Ms = 0.03; sp.b1 = 0.4; sp.b3 = 0; sp.strings = N;
+      sp.Gv = 2e-4;
+      setupStrike(sp, 2.0);
+      double e0[4], e1[4];
+      for (int n = 0; n < 4; ++n) e0[n] = envelope(n);
+      run(0.5);
+      for (int n = 0; n < 4; ++n) e1[n] = envelope(n);
+      for (int n = 0; n < 4; ++n) {
+        const double k = n + 1, c = 4 * sp.f0 * sp.f0 * (sp.Ms / N) / (1 + sp.B * k * k);
+        const double want = sp.b1 + N * c * sp.Gv, got = std::log(e0[n] / e1[n]) / 0.5;
+        worst = std::max(worst, std::abs(got / want - 1));
+      }
+    }
+    CHECK(worst < 2e-3, "1-3 tuned strings: partials decay at b1 + N c G (worst %.1e)", worst);
+  }
+  {
+    // 13. two strings detuned by D (rad/s) on a conductance: the slow mode's rate is
+    //     b1 + a - sqrt(a^2 - D^2/4), a = c G (the 2x2 system's eigenvalue, a > D/2): Weinreich's aftersound
+    pm::StringParams sp; sp.f0 = 261.6; sp.B = 0; sp.Ms = 0.03; sp.b1 = 0.3; sp.b3 = 0; sp.strings = 2;
+    sp.detune[0] = -0.6; sp.detune[1] = 0.6; sp.Gv = 3e-4;
+    setupStrike(sp, 2.0);
+    run(6.0);                       // by 6 s the prompt mode is < 1e-4 of the output
+    const double eA = envelope(0);
+    run(2.0);
+    const double eB = envelope(0);
+    const double w0 = 2 * pm::kPi * sp.f0, D = w0 * (std::pow(2.0, 0.6 / 1200) - std::pow(2.0, -0.6 / 1200));
+    const double a = 4 * sp.f0 * sp.f0 * (sp.Ms / 2) * sp.Gv;
+    const double want = sp.b1 + a - std::sqrt(a * a - D * D / 4), got = std::log(eA / eB) / 2.0;
+    CHECK(std::abs(got / want - 1) < 0.02, "detuned pair: aftersound %.3f /s (eigenvalue %.3f /s; prompt %.2f /s)", got, want,
+          sp.b1 + a + std::sqrt(a * a - D * D / 4));
+  }
+  {
+    // 14. passive: with no internal loss the bridge can only take energy out (detuned trichord, both
+    //     polarisations, Gvh^2 < Gv Gh), and with no bridge the energy stays
+    pm::StringParams sp; sp.f0 = 98; sp.B = 2e-4; sp.Ms = 0.08; sp.b1 = 0; sp.b3 = 0; sp.strings = 3;
+    sp.detune[0] = -1; sp.detune[1] = 0.3; sp.detune[2] = 0.8; sp.hDetune = 0.5;
+    sp.Gv = 3e-4; sp.Gh = 1e-4; sp.Gvh = 1.5e-4;
+    setupStrike(sp, 3.0);
+    double prev = s.energy();
+    bool down = true;
+    for (int i = 0; i < 20; ++i) { run(0.1); const double e = s.energy(); down = down && e <= prev * (1 + 1e-9); prev = e; }
+    sp.Gv = sp.Gh = sp.Gvh = 0;
+    setupStrike(sp, 3.0);
+    const double e0 = s.energy();
+    run(2.0);
+    const double drift = std::abs(s.energy() / e0 - 1);
+    CHECK(down && drift < 1e-9, "passive bridge: energy never rises; no bridge: conserved (drift %.1e)", drift);
+  }
+  {
+    // 14b. a tilted, uneven blow on a trichord: the hammer's energy all goes to the strings (both
+    //      polarisations) and its rebound, and the uneven felt starts the strings apart
+    pm::StringParams sp; sp.f0 = 196; sp.B = 2e-4; sp.Ms = 0.05; sp.b1 = 0; sp.b3 = 0; sp.strings = 3;
+    s.prepare(48000, 768000);
+    sp.floor = 0;
+    s.clear(); s.setup(sp);
+    pm::HammerParams h; h.mass = 0.008; h.a = 3500; h.p = 2.25; h.tilt = 0.15;
+    h.uneven[0] = -0.2; h.uneven[1] = 0.05; h.uneven[2] = 0.15;
+    const double v = 3.0;
+    s.strike(h, v);
+    std::vector<float> buf(64);
+    while (s.hammerActive()) s.process(buf.data(), 64, 0);
+    const double eIn = 0.5 * h.mass * v * v, eOut = 0.5 * h.mass * s.stats().exitSpeed * s.stats().exitSpeed;
+    const double err = std::abs(s.energy() + eOut - eIn) / eIn;
+    const double a0 = s.modeAmplitude(0, 0), a2 = s.modeAmplitude(0, 2), hz = s.componentAmplitude(0, 1) / s.componentAmplitude(0, 0);
+    CHECK(err < 1e-3 && a2 > a0 * 1.05 && hz > 0.05 && hz < 0.3,
+          "tilted uneven blow: energy error %.1e; softest string %.1f dB below the hardest; horizontal %.0f dB", err,
+          20 * std::log10(a2 / a0), 20 * std::log10(hz));
+  }
+  {
+    // 15b. a reactive bridge moves the summed motion's frequency by -N c X and takes no energy
+    pm::StringParams sp; sp.f0 = 261.6; sp.B = 0; sp.Ms = 0.03; sp.b1 = 0; sp.b3 = 0; sp.strings = 3; sp.Xv = 2e-4; sp.promptTuned = false;
+    setupStrike(sp, 2.0);
+    double r0, i0, r1, i1;
+    s.partialOutput(0, r0, i0);
+    const double e0 = s.energy();
+    run(0.5);
+    s.partialOutput(0, r1, i1);
+    // phase advance over 0.5 s against the unloaded string's
+    const double w0 = 2 * pm::kPi * sp.f0, c = 4 * sp.f0 * sp.f0 * (sp.Ms / 3);
+    double dph = std::atan2(i1, r1) - std::atan2(i0, r0) - w0 * 0.5;
+    dph = std::remainder(dph, 2 * pm::kPi);
+    const double shift = dph / 0.5, want = -3 * c * sp.Xv;
+    CHECK(std::abs(shift / want - 1) < 1e-3 && std::abs(s.energy() / e0 - 1) < 1e-9,
+          "reactive bridge: tuned trichord shifted %.4f rad/s (expect %.4f), energy kept", shift, want);
+  }
+  {
+    // 15. one string: the cross-admittance hands the vertical motion to the horizontal, which then
+    //     outlasts it (the bass's two-stage decay from polarisation alone)
+    pm::StringParams sp; sp.f0 = 55; sp.B = 2e-4; sp.Ms = 0.2; sp.b1 = 0.2; sp.b3 = 0; sp.strings = 1;
+    sp.hDetune = 0.3; sp.Gv = 1.5e-4; sp.Gh = 2e-5; sp.Gvh = 4e-5;
+    setupStrike(sp, 3.0);
+    const double v0 = s.componentAmplitude(1, 0), h0 = s.componentAmplitude(1, 1);
+    run(4.0);
+    const double v1 = s.componentAmplitude(1, 0), h1 = s.componentAmplitude(1, 1);
+    CHECK(h0 < 1e-3 * v0 && h1 > 0.3 * v1, "one string: horizontal %.0f dB below vertical at the strike, %.0f dB after 4 s",
+          20 * std::log10(h0 / v0 + 1e-30), 20 * std::log10(h1 / v1));
   }
 
   // The tables: the hammer the synth plays on each key, at the Iowa fit's median speeds

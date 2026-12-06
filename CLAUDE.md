@@ -87,6 +87,8 @@ python3 -I tools/fit_hammer.py ../instrument-research build tools/data/hammer_fi
 python3 -I tools/fit_hammer.py --linear ../instrument-research build tools/data/hammer_fit_linear.json
 python3 -I tools/make_tables.py ../instrument-research          # → src/PianoTables.h (checked in)
 python3 -I tools/check_tone.py ../instrument-research build     # pp → ff change of tone against Iowa
+python3 -I tools/fit_unison.py ../instrument-research build      # unison spread, polarisations, bridge (~30 min; --report to just score)
+python3 -I tools/check_decay.py ../instrument-research build     # two-stage decay and beats through the synth, by piano_partials.py
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

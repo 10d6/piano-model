@@ -40,22 +40,22 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
 - Each string is a set of transverse modes at f_n = n f0 √(1 + B n²), with B per key (KB §10.3)
   and f0 from the tuning (stretch curve, KB §2.3). Each mode has two polarisations: vertical
   (couples strongly to the bridge) and horizontal (weakly).
-- **The unison's strings and polarisations are coupled through the bridge admittance Y_b(ω).** For
+- **The unison's strings and polarisations are coupled through the bridge admittance Y_b.** For
   each partial n this is a small linear system (at most 3 strings × 2 polarisations = 6
-  components): free decay σ_string(f) from the string's own loss, plus a coupling term
-  ∝ Z0 · Y_b(f_n) between every pair that drives the bridge. Its eigenvalues are the partial's
-  actual components (frequency and decay), its eigenvectors how the hammer excites them and how
-  each reaches the bridge. The two-stage decay (in-phase motion loads the bridge and decays fast;
-  the antisymmetric motion lasts) and the beating then come **from the physics** (Weinreich), not
-  from fitted envelopes.
-- The eigenproblem is solved **at note start**, per key, with fixed-size arrays (≤ 100 partials ×
-  a 6×6 complex system: well under a millisecond), so tuning, unison spread and the bridge can be
-  parameters. Between strikes each component is one complex one-pole resonator: the cost of plain
-  modal synthesis.
-- String loss: σ(f) = b1 + b3 (2πf)², with the string's own b1 being the **aftersound's** (≈ 0.2–1
-  /s; KB §10.4 table) and the bridge supplying the rest of the prompt decay (KB §4.3, §11).
-- Unison detuning: a spread of ≈ 0.5–2 cents (KB §10.6), drawn per key from a seeded `dsp::Rng`
-  (a "tuner" setting), so renders repeat.
+  components): free decay σ_string(f) from the string's own loss, plus a bridge term that drains
+  the strings' summed motion. The two-stage decay (in-phase motion loads the bridge and decays
+  fast; the antisymmetric motion lasts) and the beating then come **from the physics**
+  (Weinreich), not from fitted envelopes. *Done in milestone 2* — integrated directly every sample
+  rather than eigen-solved at note start (same cost, no eigensolver, well-behaved near the
+  exceptional points, and parameters can change mid-note); with a reactive part X (exact, unitary)
+  as well as the conductances; the strings tuned so their summed motion lands on the measured f_n.
+- String loss: σ(f) = b1 + b3 (2πf)², the string's own being the **aftersound's**, and the bridge
+  supplying the rest of the prompt (KB §4.3, §11). *Done*, per key from the recordings: the bridge
+  conductance comes out 0.4–6 × 10⁻⁴ s/kg, inside the KB's estimate, with nothing fitted.
+- Unison detuning: the KB suggested ≈ 0.5–2 cents (§10.6). *Fitted in milestone 2* to the two-stage
+  decay: **0.2 cents**, the unisons locked by the bridge, most beating from the two polarisations
+  (0.6 cents apart), the aftersound started by a 5 % uneven blow as well as by mistuning. Seeded
+  per-key patterns (in the tables), so renders repeat. MODEL.md has the fit and how it got there.
 
 ### 2.2 Hammer [KB §3, §10.12]
 - A lumped mass on a power-law felt, F = K δ^p (p ≈ 2.25), meeting the string at x0. While in
@@ -167,8 +167,8 @@ measurements in its PR description.
 |---|---|---|
 | 0 | **Scaffold and plan** — *done* (PR #1) | Template builds and passes `--check`; plan agreed |
 | 1 | **One string, physically right** — *done*: modal stiff lossy string, hammer with oversampled contact, velocity → speed, one polarisation, one string. Pulled forward from 3: `tools/make_tables.py` for all 88 keys, an interim damper. Added: **one smooth hammer for the keyboard** (`tools/fit_hammer.py`), because the per-key fits are too scattered to play (MODEL.md) | Done: the strike matches hammer_fit.py to 5 × 10⁻⁷ dB; energy 10⁻¹⁰; contact times within ×1.6 of KB §10.12 per register; the pp → ff change of tone 3.6 dB RMS from Iowa as played, better than a free level per dynamic on 42 of 49 keys |
-| 2 | **Unisons and the bridge**: two polarisations, 1–3 strings, coupled-mode eigen-solve at note start; **fit Re(Y_b) per register** so prompt and aftersound match KB §10.4 (the KB's own next step 4; report the fit back to the research repo). The extra components multiply the cost by up to six, so whatever efficiency work the native target needs (§6) comes with it | Two-stage decay and beats come out within the measured ranges without per-partial envelopes; the native speed target (§6) holds |
-| 3 | **The whole keyboard, measured**: extend the tables (unison breaks, the bridge fit, the measured dampers: σ_d, delay and residual per key from the VCSL releases), key/damper noise, the perceptual score against Iowa on every key | Per-key scores against Iowa reported; stress runs clean |
+| 2 | **Unisons and the bridge** — *done*: two polarisations, 1–3 strings coupled through the bridge (G, X, cross term), integrated directly; string and bridge losses split per key from the recordings (the KB's next step 4: worth reporting back to the research repo); unison spread, polarisations, an uneven, slightly tilted blow fitted to Iowa's two-stage decay (`tools/fit_unison.py`), checked through the synth with the research repo's own `piano_partials.py` (`tools/check_decay.py`); culling below −114 dBFS | Done: middle and treble prompt, knee and aftersound within ≈ 1–5 dB and dB/s of Iowa's, beats 0.46–0.51 Hz against 0.44–0.64; the bass still loses energy too quickly (MODEL.md); the pedalled glissando ≈ 2× natively |
+| 3 | **The whole keyboard, measured**: the measured dampers (σ_d, delay and residual per key from the VCSL releases), key/damper noise, the perceptual score against Iowa on every key. From milestone 2: the **bass's too-quick decay** (prompt −15 against −11 dB/s, aftersound −3.0 against −1.6; partials above ≈ 1.6 kHz dying early on C2 as the polarisations' cents-constant detuning outgrows their coupling) and two-stage decay on too many partials | Per-key scores against Iowa reported; bass decays within ≈ 1 dB/s; stress runs clean |
 | 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb | Scores improve against milestone 3 in every register, energy between partials within ≈ 3 dB of the recordings |
 | 5 | **Pedals**: sympathetic strings through the bridge, half pedal, sostenuto, una corda, the pedal's knock | KB §10.11 aftersound ratios; KB §10.15 ringing decay |
 | 6 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
@@ -180,6 +180,13 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
+- **Measured at milestone 2** (1–3 strings × 2 polarisations per partial, the bridge between them),
+  one core, native: ≈ 15× over the checks, 18× on the demo, **≈ 2× (1.9–2.0) on the pedalled
+  glissando**: at the target, with no margin. Kept there by culling partials below ≈ −114 dBFS and
+  making the string count a compile-time constant in the inner loop (neither audible). ≈ 80 % of
+  the time is the free-running modes. Next levers if a later milestone needs them: lay the modes
+  out by component across partials so the compiler vectorises the loop over partials, or single
+  precision for the free modes.
 - **Measured at milestone 1** (one string per key, ≤ 180 modes in the bass, double precision), one
   core, native: ≈ 45× realtime over the checks, 330× on a chord, **4–6× on a pedalled glissando over
   all 88 keys** (`tests/glissando-pedal.json`, the worst case; it varies from run to run). The
