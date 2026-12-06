@@ -23,6 +23,9 @@ comes after.
   Clone it beside this repo; never copy its audio here. Generated tables
   record the research commit they came from.
 - **Reference piano**: the Iowa MIS Steinway B; VCSL pianos (CC0) second.
+- **The plugin is what counts; the browser is a demo** (for quick development and for players to
+  preview sounds). Performance is always worth improving, but never shape the model, its tools or
+  its accuracy around browser speed. Speed targets are native (PLAN.md §6).
 - **What's modelled and how it was checked** is [`docs/MODEL.md`](docs/MODEL.md): update it
   with every change to the sound, with the measurement that justified it.
 - [10d6/piano](https://github.com/10d6/piano) is the sample-fitted sibling on
