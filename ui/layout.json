@@ -1,0 +1,12 @@
+{
+  "theme": { "accent": "#8a5a2b" },
+  "sections": [
+    { "title": "Oscillator", "controls": [ { "param": "osc.wave" } ] },
+    { "title": "Filter", "controls": [ { "param": "filter.cutoff", "size": "large" }, { "param": "filter.reso" } ] },
+    { "kit": "env1", "title": "Amp envelope" },
+    { "kit": "lfo1" },
+    { "kit": "modMatrix", "wide": true },
+    { "kit": "voices" }
+  ],
+  "keyboard": true
+}
