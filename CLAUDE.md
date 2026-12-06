@@ -5,6 +5,28 @@ The owner plays it and gives feedback; Claude writes the code and opens PRs.
 The owner tests via the PR's GitHub Pages preview, and installs the plugin zips
 from CI at milestones.
 
+## This synth
+
+A **physically modelled** piano: strings, hammer, bridge, dampers and soundboard
+simulated from their physics. **[`docs/PLAN.md`](docs/PLAN.md) is the plan**:
+read it first, and update it in the same PR when a milestone changes what
+comes after.
+
+- **Strict physics** (the owner's decision): no recorded audio in the signal
+  path — no samples, recorded strikes or soundboard responses, no noise shaped
+  from recordings. Recordings only fit parameters and score the result. If a
+  weakness looks unfixable that way, raise it with the owner; don't work
+  around it quietly.
+- **Data** comes from [10d6/instrument-research](https://github.com/10d6/instrument-research)
+  (the KB is `docs/piano/piano_physical_modeling_kb.md`; measurements in
+  `data/struck_string_measurements/`; Iowa audio in `audio/iowa_mis/piano/`).
+  Clone it beside this repo; never copy its audio here. Generated tables
+  record the research commit they came from.
+- **Reference piano**: the Iowa MIS Steinway B; VCSL pianos (CC0) second.
+- [10d6/piano](https://github.com/10d6/piano) is the sample-fitted sibling on
+  the same kit: borrow its tools and lessons (`docs/MODEL.md`,
+  `docs/TESTING.md`, `tools/measure/perceptual.py`), not its Salamander data.
+
 ## Ground rules
 
 1. **`synthkit/API.md` is the contract.** Work in this repo needs only that

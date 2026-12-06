@@ -1,7 +1,14 @@
 # Piano Model
 
-A synth built on [synthkit](https://github.com/10d6/synthkit). It runs in the
-browser and as a VST3 / AU plugin.
+A physically modelled piano built on [synthkit](https://github.com/10d6/synthkit).
+It runs in the browser and as a VST3 / AU plugin.
+
+Strings, hammer, bridge, dampers and soundboard are simulated from their
+physics, with no samples, and every parameter comes from measurements of real
+pianos in [10d6/instrument-research](https://github.com/10d6/instrument-research)
+(the University of Iowa MIS Steinway B and the CC0 VCSL pianos). How it will be
+built: [`docs/PLAN.md`](docs/PLAN.md). *Work in progress: the synth is still
+synthkit's template.*
 
 ## Playing it
 

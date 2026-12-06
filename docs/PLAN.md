@@ -1,0 +1,202 @@
+# Piano Model: plan
+
+*Written 5 December 2026, before any code. This plan is the reference for the work; when a
+milestone changes what comes after it, update this file in the same PR.*
+
+Piano Model is a **physically modelled** piano on synthkit: strings, hammer, bridge, dampers and
+soundboard simulated from their physics, with every parameter taken from measurements of real
+pianos in [10d6/instrument-research](https://github.com/10d6/instrument-research) (the
+"research repo" below; KB = its `docs/piano/piano_physical_modeling_kb.md`).
+
+## 1. Decisions
+
+| Question | Decision |
+|---|---|
+| Name and identity | **Piano Model**, id `piano-model`, plugin code `Pnmd`, vendor `Tend` (permanent) |
+| How strict is "physically modelled"? | **Strict.** No recorded audio in the signal path: no samples, no recorded strike or soundboard response, no noise shaped from recordings. Recordings are used only to **fit parameters** and to **score** the result. Everything audible comes from a physical model. If the evaluation finds a weakness physics can't close, revisit this with the owner, never quietly. |
+| Reference piano | The **Iowa MIS Steinway B** (KB §10.1–10.8): the only open set with all 88 keys at three dynamics recorded at fixed gain, which is what pins the hammer (KB §10.12). The **VCSL** pianos (CC0) are second targets and the source for what Iowa lacks (dampers, release, pedal). Iowa has no formal licence ("may be used for any projects, without restrictions"); get written confirmation before any commercial release (KB §1). |
+| Kit changes | When the synth needs something synthkit lacks (the first likely one: WebAssembly SIMD in the browser build, §6), it goes to synthkit as its own PR, and this repo moves its submodule in a following PR. |
+| Relation to 10d6/piano | A separate instrument. 10d6/piano is a measured sine bank of the Salamander Grand; this repo is physics. Its tools and findings (one voice per key, restrike handover, sympathetic bank, culling, `tools/measure/perceptual.py`, `docs/TESTING.md`) are reused freely; its data (Salamander, CC BY) is not shipped here. |
+
+## 2. Architecture
+
+```
+key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversampled during contact
+                                   │ force at the strike point x0 ≈ 0.12 L
+                                   ▼
+        unison: 1–3 strings × 2 polarisations, stiff and lossy (modal), coupled at the bridge
+        └── per partial: coupled modes solved at note start (eigenproblem, below)
+                                   │ force on the bridge
+   dampers (+σ_d per mode)         ▼
+   sustain / sostenuto / una corda ── free strings (sympathetic), driven through the bridge
+                                   │
+                         soundboard (modal < ~1 kHz, statistical above)
+                                   │
+                         radiation / microphone filter per register ─► stereo ─► kit reverb
+```
+
+### 2.1 Strings: coupled modes [KB §2, §4.3, §5.1, §8]
+- Each string is a set of transverse modes at f_n = n f0 √(1 + B n²), with B per key (KB §10.3)
+  and f0 from the tuning (stretch curve, KB §2.3). Each mode has two polarisations: vertical
+  (couples strongly to the bridge) and horizontal (weakly).
+- **The unison's strings and polarisations are coupled through the bridge admittance Y_b(ω).** For
+  each partial n this is a small linear system (at most 3 strings × 2 polarisations = 6
+  components): free decay σ_string(f) from the string's own loss, plus a coupling term
+  ∝ Z0 · Y_b(f_n) between every pair that drives the bridge. Its eigenvalues are the partial's
+  actual components (frequency and decay), its eigenvectors how the hammer excites them and how
+  each reaches the bridge. The two-stage decay (in-phase motion loads the bridge and decays fast;
+  the antisymmetric motion lasts) and the beating then come **from the physics** (Weinreich), not
+  from fitted envelopes.
+- The eigenproblem is solved **at note start**, per key, with fixed-size arrays (≤ 100 partials ×
+  a 6×6 complex system: well under a millisecond), so tuning, unison spread and the bridge can be
+  parameters. Between strikes each component is one complex one-pole resonator: the cost of plain
+  modal synthesis.
+- String loss: σ(f) = b1 + b3 (2πf)², with the string's own b1 being the **aftersound's** (≈ 0.2–1
+  /s; KB §10.4 table) and the bridge supplying the rest of the prompt decay (KB §4.3, §11).
+- Unison detuning: a spread of ≈ 0.5–2 cents (KB §10.6), drawn per key from a seeded `dsp::Rng`
+  (a "tuner" setting), so renders repeat.
+
+### 2.2 Hammer [KB §3, §10.12]
+- A lumped mass on a power-law felt, F = K δ^p (p ≈ 2.25), meeting the string at x0. While in
+  contact (≈ 0.8–4 ms) the hammer and the string's modes are integrated together, **oversampled**
+  (the fitting tool uses 192 kHz with the modes' exact rotation; reuse its scheme, and keep it
+  energy-consistent). Once the hammer leaves, the modes run free.
+- Mass per register ≈ 11–12 g (bass) to 3.5–6 g (top) (KB §3.2); K set so contact times match
+  KB §10.12 (≈ 3.5 → 1.8 ms in the bass, 1.5 → 0.8 ms in the C4 octave, pp → ff).
+- Velocity → hammer speed: ≈ 1–6 m/s, with ff ≈ 9× pp and ≈ 2.8× mf (KB §10.12), so pp → ff spans
+  22–31 dB and partial n brightens ≈ 10 log2(n) dB (KB §10.5).
+- A key struck while its string rings strikes the **ringing** string: the same contact solve with
+  the modes' current state (what commuted or sample-based pianos can't do).
+- Una corda: the hammer meets only some of the unison's strings; the coupled-mode solve already
+  carries energy to the unstruck one (KB §5.2).
+- Later: Stulov hysteresis, the shank mode near 260 Hz (KB §3.1–3.2), touch noises (KB §3.3)
+  modelled as impacts on the key frame, not recorded.
+
+### 2.3 Dampers and pedals [KB §5.3, §10.11, §10.13–10.15]
+- **Dampers**: after the damper's delay (grands 10–40 ms after key-up), add one rate σ_d to every
+  mode of the key, with no change of frequency: σ_d ≈ A (f0 / 100 Hz)^β, A ≈ 10–18 /s, β ≈ 0.15
+  (KB §10.14, which rejects a point contact on both branches). Return to the residual (≈ 20–30
+  dB/s) once a partial is 20–50 dB down. No dampers above ≈ F♯6.
+- **Half pedal**: σ_d scaled by the pedal depth (`ctx.pedal()`), a physical half-pedal that
+  10d6/piano doesn't have.
+- **Sustain**: free strings (keys whose dampers are up and that aren't sounding) are driven by
+  the **bridge**: the force all sounding strings put on it, through Y_b, at each free string's own
+  modes. The target is KB §10.11: with the pedal down the aftersound lasts ×1.1 (bass) to ×2
+  (treble), and nearly every partial decays in two stages. Start one-way (bridge drives free
+  strings), then two-way if it stays stable and cheap.
+- **Sostenuto** and pedal depth come from the kit (`ctx.sostenuto()`, `ctx.pedal()`, API.md §4).
+- **Pedal sound**: the damper rail's knock modelled as an impact into the bridge (63–125 Hz, levels
+  of KB §10.15), so the sympathetic ringing it sets off comes from the strings. Target: that
+  ringing fades at 10–25 dB/s.
+- **Key and damper noise** on release: an impact through the key frame and bridge, shaped to KB
+  §10.13 (a 125–500 Hz thump, −20 dB at 1 kHz, −40 above 2 kHz).
+
+### 2.4 Bass nonlinearity [KB §2.5, §10.7]
+- Phantom partials from the string's stretching (Bank & Sujbert's one-way transverse →
+  longitudinal coupling: components at f_m ± f_n driven by amplitude squared), below ≈ 220 Hz.
+  Target: ≈ 3 resolvable phantoms at pp, 7.5 at mf, 15 at ff on the lowest keys.
+- The first longitudinal mode at ≈ 12.7–20× f0, ≈ 20 dB below its neighbours.
+
+### 2.5 Soundboard, radiation and space [KB §4, §6]
+- No open grand-soundboard admittance or radiation data exists (KB §4.1, §6), so the board is
+  **generated from published statistics**: a modal bank below ≈ 1.1 kHz (modal density 0.01–0.05
+  /Hz, loss factor ≈ 2 %, lowest mode ≈ 100 Hz) and Skudrzyk's mean-value response above, with
+  the inter-rib regime (KB §4.2). It gives the bridge admittance's frequency dependence and the
+  body's ring after the strike.
+- The **radiation/microphone filter** is the one stage fitted directly to the recordings: a smooth
+  filter per register, the part "between string and microphone" that cancels out of the hammer
+  fits (KB §10.12). It is a few parameters per register, not a recorded response.
+- Stereo: two listening points like the Iowa pair (one over the bass strings, one over the
+  treble), or a placement control. Room: synthkit's `dsp::Reverb` (API.md §8b); 0 is the dry,
+  close-miked piano that the recordings are.
+
+### 2.6 Voices and the engine (synthkit)
+- `features.voices` ≈ 128 slots, `voiceModes: ["poly"]`, `standardEnvelopes: 0` (the strings
+  decay by their own physics, so no amp envelope), one voice per key via `allocateVoice`
+  (API.md §4: a slot in use restarts with `StartInfo::sounding`, which is the restrike).
+- `active()` returns false when a key's total level falls below ≈ −90 dBFS.
+- The soundboard, the free strings and the reverb run in `processGlobal`; voices report what
+  they're sounding to it each block (as 10d6/piano does).
+- Piano types (Steinway B grand, Kawai grand, Knight upright) are table sets chosen by a
+  parameter: B curve, stretch, unison breaks, damper rates and delays (KB §9, §10.10).
+
+## 3. Data: from the research repo to the synth
+
+- A generator, `tools/make_tables.py` (standard library only), reads the research repo's CSVs and
+  writes **`src/PianoTables.h`**, which is checked in, with the research repo's commit hash and
+  the source files in its header comment. The audio is never copied here. Run it again when the
+  research repo's measurements change.
+- What it takes, per key and piano type: f0 and stretch, B (fitted to partials 2–16, smoothed
+  along the keyboard where a key is missing or noisy; KB §2.2, §10.3), the loss filter b1/b3 for
+  prompt and aftersound, the hammer's p and contact times (`*_hammer.csv`), the damper's σ_d,
+  delay and residual (`*_damper*.csv`, `dampers.md`), levels and brightening at each dynamic.
+- Values that aren't measured (hammer mass, strike point, unison breaks, Z0) come from the KB's
+  literature values (§2.1, §3.2), marked as such in the table.
+- Licence: the derived data is CC0 except where the KB says otherwise; nothing CC BY-NC is used
+  (KB §1 tiers). Credit the research repo and the Iowa MIS and VCSL in the README.
+
+## 4. How it's judged
+
+- **Physics tests** (`tests/` scenarios plus a small C++ test executable): partial frequencies
+  against f_n = n f0 √(1 + B n²); the hammer's contact times and pp → ff change of tone against
+  KB §10.12; energy in the hammer solve; two-stage decay (prompt drop 15–18 dB, knee 0.5–1.7 s,
+  aftersound 3–9 dB/s, KB §10.4); beats 0.2–0.7 Hz (§10.6); damper falls (§10.13); the pedal's
+  aftersound ratios (§10.11).
+- **Against the recordings**: render each Iowa key at pp, mf and ff the way it was recorded (dry,
+  aligned to the attack) and score it with the ear-model distance (10d6/piano's
+  `tools/measure/perceptual.py`, validated against the owner's ears; research repo
+  `docs/evaluation/`), with per-band signed breakdowns and per-partial level/decay comparisons.
+  Keep the previous build and run the same measurements on both; keep a change only if the
+  aggregate improves, and report anything that got worse.
+- **The yardstick**: how far the **VCSL Steinway B is from the Iowa Steinway B** (two instruments of
+  the same model, KB §10.10), and the distance between adjacent dynamics. "As close to Iowa as
+  another Steinway B is" is the goal.
+- **The owner's ears** through each PR's preview, with listening rounds at milestones.
+- **synthkit's checks** on every PR: `--check`, `tools/stress.py` (balanced and overlap, keys below
+  the undamped treble), and browser speed (`bench-web.cjs`) on the worst case.
+
+## 5. Milestones
+
+Each is a PR (or a few) with a browser preview; each ends with its tests passing and the
+measurements in its PR description.
+
+| # | Milestone | Done when |
+|---|---|---|
+| 0 | **Scaffold and plan** (this PR) | Template builds and passes `--check`; plan agreed |
+| 1 | **One string, physically right**: modal stiff lossy string, hammer with oversampled contact, velocity → speed; one polarisation, one string, a few keys from hand-entered values | Partial frequencies, contact times and the pp → ff change of tone match KB §10.12 on its keys; energy test passes |
+| 2 | **Unisons and the bridge**: two polarisations, 1–3 strings, coupled-mode eigen-solve at note start; **fit Re(Y_b) per register** so prompt and aftersound match KB §10.4 (the KB's own next step 4; report the fit back to the research repo) | Two-stage decay and beats come out within the measured ranges without per-partial envelopes |
+| 3 | **The whole keyboard**: `tools/make_tables.py` and `src/PianoTables.h`, all 88 keys, dampers (σ_d, delay, residual), key/damper noise, mode culling, browser speed budget (§6) and the synthkit SIMD PR if needed | First playable piano; per-key scores against Iowa reported; stress runs clean |
+| 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb | Scores improve against milestone 3 in every register, energy between partials within ≈ 3 dB of the recordings |
+| 5 | **Pedals**: sympathetic strings through the bridge, half pedal, sostenuto, una corda, the pedal's knock | KB §10.11 aftersound ratios; KB §10.15 ringing decay |
+| 6 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
+| 7 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
+| later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
+
+## 6. Speed budget
+
+- 10d6/piano's sine bank already runs at only ≈ 0.6× realtime in the browser on its worst case (a
+  pedalled 88-key glissando) and ≈ 2× on ordinary playing. A full keyboard here could be
+  ≈ 2,000 partials × up to 6 components; it must be culled to what's audible.
+- Levers, in order: drop components below a level floor (and stop the eigen-solve's minor
+  components: high partials' beating is inaudible, so 2 components instead of 6 above a few
+  kHz); limit partials to ≈ 16 kHz and to what stands above the threshold; process resonators in
+  lanes of 4 (SIMD-friendly layout); run the free-string bank at half rate (as 10d6/piano does);
+  ask synthkit for **WebAssembly SIMD** (`-msimd128`; its browser build doesn't turn it on today),
+  which is a kit change for every synth and so its own synthkit PR.
+- Targets: ordinary playing ≥ 3× realtime in the browser, the pedalled glissando ≥ 1×, measured
+  with `bench-web.cjs` against `main`'s build on the same machine.
+
+## 7. Risks and open questions
+
+- **The soundboard is generated, not measured.** It is the most likely weakness of a strict model
+  (10d6/piano found the body's ring is what keeps high notes from sounding like bells). If scores
+  in the treble stall, this is where to look first, and the first candidate for revisiting the
+  strictness decision with the owner.
+- **The hammer's absolute stiffness and mass** trade against each other in the fits (KB §10.12);
+  only their ratio and p are pinned. Literature masses are used until a measured set exists.
+- **Grand bridge admittance** has no open data; milestone 2 fits its real part per register from
+  the decays, and §2.5 supplies its frequency shape.
+- **Cost of the coupled solve at note start** for very fast repeats and glissandi: if it's too much
+  for one block, spread a key's solve over its first blocks (low partials first) or precompute the
+  untuned parts in `prepare`.
+- **Iowa's licence** for a commercial release (§1).
