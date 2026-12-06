@@ -32,8 +32,14 @@ jobs:
       - run: synthkit/tools/ci/deps.sh native
       - name: Build
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - name: Physics (string and hammer against hammer_fit.py, energy, decay; the tables' contact times)
+        run: ./build/piano_model_physics
       - name: Checks (scenarios, presets, sample rates, block sizes, random patches)
         run: ./build/${SYNTH}_render --check . --out renders
+      - name: Random playing (every note stops; keys up to F#6, the last damped)
+        run: |
+          python3 synthkit/tools/stress.py build/${SYNTH}_render 100 --keys 21-90
+          python3 synthkit/tools/stress.py build/${SYNTH}_render 50 --mode overlap --keys 21-90
       - name: Upload renders
         if: always()
         uses: actions/upload-artifact@v6

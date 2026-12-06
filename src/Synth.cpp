@@ -1,54 +1,136 @@
-// Piano Model. Start here: everything a synth can do is in synthkit/API.md.
-// This starter is one oscillator into a filter, with the kit's amp envelope,
-// LFO, mod matrix and voice modes.
+// Piano Model: a physically modelled piano on synthkit. docs/PLAN.md is the plan; docs/MODEL.md
+// says what is modelled so far and how it was checked.
+//
+// Milestone 1: each key is one stiff, lossy string (its modes) struck by a felt hammer, with the
+// tuning, inharmonicity, losses and hammer of the Iowa MIS Steinway B (src/PianoTables.h, made by
+// tools/make_tables.py). The output is the force the string puts on the bridge. Not yet: unisons
+// and polarisations coupled through the bridge (milestone 2), the measured dampers (3), soundboard
+// and radiation (4), pedal resonance (5).
 #include <synthkit/synth.h>
+
+#include "PianoTables.h"
+#include "model/PianoString.h"
 
 using namespace sk;
 
+namespace {
+
+constexpr int kKeys = 88;
+constexpr double kSpeedFF = 4.0;       // m/s: ff on the Iowa recordings (the hammer fit's convention)
+constexpr double kVelFF = 110.0 / 127; // the key velocity that plays ff
+constexpr double kTouchExp = 1.7;      // speed = 4 m/s (vel / ff)^1.7: pp (vel 30) 0.44, mf (64) 1.6 m/s
+constexpr double kMinSpeed = 0.05;     // m/s
+constexpr double kOutGain = 0.002;     // bridge force (N) to full scale: ff C4 peaks near -16 dBFS, 88 pedalled keys near -6
+// Dampers, for now one broadband loss per key (KB §10.14, §11: grands 10-18 /s x (f0/100)^0.15),
+// landing 10-30 ms after key-up; none above F#6. The measured per-key values come in milestone 3.
+constexpr double kDamperA = 14.0, kDamperBeta = 0.15;
+constexpr int kLastDamped = 90;        // F#6
+constexpr double kSilentLevel = 2e-5;  // output level (full scale = 1) below which a voice is done
+
+int keyIndex(int note) { return std::clamp(note - pm::tables::kFirstKey, 0, kKeys - 1); }
+
+}  // namespace
+
 struct PianoModel;
 
-struct PianoModelVoice : Voice {
-  explicit PianoModelVoice(PianoModel& s) : synth(s) {}
-
+struct PianoVoice : Voice {
+  explicit PianoVoice(PianoModel& s) : synth(s) {}
   void prepare(const PrepareInfo& info) override {
-    osc.prepare(static_cast<float>(info.sampleRate));
-    filter.prepare(static_cast<float>(info.sampleRate));
+    sr = info.sampleRate;
+    str.prepare(sr);
+    str.clear();
   }
   void start(const NoteOn& n, const StartInfo& s) override;
   void render(VoiceContext& ctx, Buffer& out) override;
+  bool active() const override { return str.hammerActive() || str.level() * kOutGain > kSilentLevel; }
 
   PianoModel& synth;
-  dsp::Osc osc;
-  dsp::Svf filter;
+  pm::PianoString str;
+  double sr = 48000;
+  int key = 60;
+  double vel = 0.5;
+  bool pending = false;          // a strike to start at the next render
+  double releasedFor = 0;        // seconds since key-up (and pedal up)
+  double damperLoss = -1;        // the extra loss last set (1/s)
+  float buf[kControlBlock] = {};
 };
 
 struct PianoModel : Synth {
-  Param wave, cutoff, reso;
+  Param hardness, strikePoint, hammerMass, stretch, stiffness;
 
   void defineParams(ParamBuilder& b) override {
-    wave = b.add("osc.wave").name("Wave").choices({"Saw", "Square", "Triangle", "Sine"}).group("Oscillator");
-    cutoff = b.add("filter.cutoff").name("Cutoff").range(20, 20000).log().def(3000).unit("Hz").modulatable().group("Filter")
-              .cc(74);   // a keyboard's brightness knob moves it (API.md §3)
-    reso = b.add("filter.reso").name("Resonance").range(0, 1).def(0.2).modulatable().group("Filter");
+    hardness = b.add("hammer.hardness").name("Hardness").range(25, 400).log().def(100).unit("%").group("Hammer");
+    hammerMass = b.add("hammer.mass").name("Hammer mass").range(50, 200).log().def(100).unit("%").group("Hammer");
+    strikePoint = b.add("hammer.strike").name("Strike point").range(4, 25).def(12).unit("%").group("Hammer");
+    stretch = b.add("string.stretch").name("Stretch").range(0, 200).def(100).unit("%").group("Strings");
+    stiffness = b.add("string.stiffness").name("Stiffness").range(0, 400).def(100).unit("%").group("Strings");
   }
 
-  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoModelVoice>(*this); }
+  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
+
+  // The piano's stretch tuning (cents re its own A4), scaled by Stretch; sk.a4 sets concert pitch.
+  double tune(int note, const NoteContext& n) override {
+    return note + 0.01 * n.get(stretch) * 0.01 * pm::tables::kStretchCents[keyIndex(note)];
+  }
+
+  // One voice per key: a key struck again while its string rings strikes that string.
+  int allocateVoice(const NoteOn& n, VoicePool& pool) override {
+    for (int i = 0; i < pool.size(); ++i)
+      if (pool.state(i) != VoicePool::State::Free && pool.state(i) != VoicePool::State::Fading && pool.note(i) == n.note)
+        return i;
+    return pool.defaultAllocate(n);
+  }
 };
 
-void PianoModelVoice::start(const NoteOn&, const StartInfo& s) {
-  if (!s.sounding) {  // a fresh voice: start clean (a sounding one would click)
-    osc.reset(0);
-    filter.reset();
-  }
+void PianoVoice::start(const NoteOn& n, const StartInfo& s) {
+  key = n.note;
+  vel = n.vel;
+  if (!s.sounding) str.clear();   // a ringing string (a restrike) is struck as it is
+  pending = true;                 // the strike needs the voice's pitch and parameters: first render
+  releasedFor = 0;
+  damperLoss = -1;
 }
 
-void PianoModelVoice::render(VoiceContext& ctx, Buffer& out) {
-  static constexpr dsp::Osc::Wave waves[] = {dsp::Osc::Wave::Saw, dsp::Osc::Wave::Square, dsp::Osc::Wave::Triangle,
-                                             dsp::Osc::Wave::Sine};
-  osc.setWave(waves[ctx.choice(synth.wave)]);
-  osc.setFreq(static_cast<float>(ctx.pitchHz()));
-  filter.set(ctx.get(synth.cutoff), ctx.get(synth.reso));
-  for (int i = 0; i < out.frames; ++i) out.add(i, 0.3f * filter.process(osc.next()));
+void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
+  namespace T = pm::tables;
+  const int i = keyIndex(key);
+  if (pending) {
+    pending = false;
+    const double B = T::kB[i] * 0.01 * ctx.get(synth.stiffness);
+    pm::StringParams sp;
+    sp.f0 = ctx.pitchHz() / std::sqrt(1.0 + B);   // pitchHz is the fundamental, f1 = f0 sqrt(1 + B)
+    sp.B = B;
+    sp.x0 = 0.01 * ctx.get(synth.strikePoint);
+    sp.Ms = T::kStringMass[i];
+    sp.b1 = T::kB1[i];
+    sp.b3 = T::kB3[i];
+    str.setup(sp);
+    pm::HammerParams h;
+    h.mass = T::kHammerMass[i] * 0.01 * ctx.get(synth.hammerMass);
+    h.p = T::kFeltP[i];
+    h.a = T::kFeltA[i] * 0.01 * ctx.get(synth.hardness) * T::kHammerMass[i] / h.mass;  // same felt, heavier head
+    const double v = std::max(kMinSpeed, kSpeedFF * std::pow(vel / kVelFF, kTouchExp));
+    str.strike(h, v);
+  }
+  // dampers: after key-up (and with the pedal up), one added loss on every mode
+  double loss = 0;
+  if (ctx.released() && key <= kLastDamped) {
+    const double delay = 0.030 - 0.020 * std::clamp((key - 21) / 69.0, 0.0, 1.0);   // 30 ms bass -> 10 ms
+    releasedFor += out.frames / sr;
+    if (releasedFor >= delay) {
+      const double lift = 1.0 - ctx.pedal();                                     // half pedal: partly lifted
+      loss = lift * lift * kDamperA * std::pow(ctx.pitchHz() / 100.0, kDamperBeta);
+    }
+  } else {
+    releasedFor = 0;
+  }
+  if (loss != damperLoss) {
+    str.setExtraLoss(loss);
+    damperLoss = loss;
+  }
+  std::fill(buf, buf + out.frames, 0.f);
+  str.process(buf, out.frames, kOutGain);
+  for (int k = 0; k < out.frames; ++k) out.add(k, buf[k]);
 }
 
 SK_SYNTH(PianoModel)

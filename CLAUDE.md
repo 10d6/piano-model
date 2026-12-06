@@ -23,6 +23,11 @@ comes after.
   Clone it beside this repo; never copy its audio here. Generated tables
   record the research commit they came from.
 - **Reference piano**: the Iowa MIS Steinway B; VCSL pianos (CC0) second.
+- **The plugin is what counts; the browser is a demo** (for quick development and for players to
+  preview sounds). Performance is always worth improving, but never shape the model, its tools or
+  its accuracy around browser speed. Speed targets are native (PLAN.md §6).
+- **What's modelled and how it was checked** is [`docs/MODEL.md`](docs/MODEL.md): update it
+  with every change to the sound, with the measurement that justified it.
 - [10d6/piano](https://github.com/10d6/piano) is the sample-fitted sibling on
   the same kit: borrow its tools and lessons (`docs/MODEL.md`,
   `docs/TESTING.md`, `tools/measure/perceptual.py`), not its Salamander data.
@@ -72,7 +77,14 @@ cmake -S . -B build -G Ninja && cmake --build build
 ./build/piano_model_render --check . --out build/renders
 ./build/piano_model_render tests/chord.json --out x.wav
 ./build/piano_model_render --params
-python3 synthkit/tools/stress.py build/piano_model_render 300   # random playing: every note must stop (API.md §10; effects' mix at 0)
+python3 synthkit/tools/stress.py build/piano_model_render 300 --keys 21-90   # random playing: every note must stop (keys above F#6 have no dampers)
+./build/piano_model_physics                                     # the model's physics checks (CI)
+
+# the model's data (needs numpy, scipy, pandas and an instrument-research checkout beside this repo)
+python3 -I tools/fit_hammer.py ../instrument-research build tools/data/hammer_fit.json            # ~1 min
+python3 -I tools/fit_hammer.py --linear ../instrument-research build tools/data/hammer_fit_linear.json
+python3 -I tools/make_tables.py ../instrument-research          # → src/PianoTables.h (checked in)
+python3 -I tools/check_tone.py ../instrument-research build     # pp → ff change of tone against Iowa
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

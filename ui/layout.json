@@ -1,12 +1,37 @@
 {
-  "theme": { "accent": "#8a5a2b" },
+  "theme": {
+    "accent": "#8a5a2b"
+  },
   "sections": [
-    { "title": "Oscillator", "controls": [ { "param": "osc.wave" } ] },
-    { "title": "Filter", "controls": [ { "param": "filter.cutoff", "size": "large" }, { "param": "filter.reso" } ] },
-    { "kit": "env1", "title": "Amp envelope" },
-    { "kit": "lfo1" },
-    { "kit": "modMatrix", "wide": true },
-    { "kit": "voices" }
+    {
+      "title": "Hammer",
+      "controls": [
+        {
+          "param": "hammer.hardness",
+          "size": "large"
+        },
+        {
+          "param": "hammer.mass"
+        },
+        {
+          "param": "hammer.strike"
+        }
+      ]
+    },
+    {
+      "title": "Strings",
+      "controls": [
+        {
+          "param": "string.stiffness"
+        },
+        {
+          "param": "string.stretch"
+        }
+      ]
+    },
+    {
+      "kit": "voices"
+    }
   ],
   "keyboard": true
 }

@@ -7,8 +7,9 @@ Strings, hammer, bridge, dampers and soundboard are simulated from their
 physics, with no samples, and every parameter comes from measurements of real
 pianos in [10d6/instrument-research](https://github.com/10d6/instrument-research)
 (the University of Iowa MIS Steinway B and the CC0 VCSL pianos). How it will be
-built: [`docs/PLAN.md`](docs/PLAN.md). *Work in progress: the synth is still
-synthkit's template.*
+built: [`docs/PLAN.md`](docs/PLAN.md); what's modelled so far and how it was checked:
+[`docs/MODEL.md`](docs/MODEL.md). *Work in progress: today each key is one string struck by
+a felt hammer (milestone 1); unisons, soundboard and pedal resonance are still to come.*
 
 ## Playing it
 

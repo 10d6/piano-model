@@ -7,12 +7,11 @@
   "vendorCode": "Tend",
   "patchVersion": 1,
   "features": {
-    "voices": 16,
-    "voiceModes": ["poly", "mono", "legato"],
-    "standardEnvelopes": 1,
-    "standardLfos": 1,
-    "modSlots": 4,
-    "tempoInPatch": true,
-    "multi": true
+    "voices": 96,
+    "voiceModes": [
+      "poly"
+    ],
+    "standardEnvelopes": 0,
+    "ampEnv": false
   }
 }
