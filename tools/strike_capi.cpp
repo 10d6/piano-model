@@ -43,16 +43,18 @@ extern "C" {
 
 // Render one key and write each of its first nPart partials' output envelopes (N, |complex
 // amplitude|, beats included) every `hop` seconds for `seconds`, into env[n * frames + i].
-// k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, hDetune, Gv, Gh, Gvh, fMax, Xv
-// h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2.  Returns frames written.
+// k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, Xh, Gv, Gh, Gvh, fMax, Xv
+// h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2.
+// d (may be null): damper landing time (s; <= 0: none), its rate on the vertical and on the horizontal
+// polarisation.  Returns frames written.
 int pm_note_env(const double* k, const double* h, double sr, double seconds, double hop, int nPart,
-                double* env) {
+                double* env, const double* d) {
   static pm::PianoString s;
   s.prepare(sr);
   pm::StringParams sp;
   sp.f0 = k[0]; sp.B = k[1]; sp.x0 = k[2]; sp.Ms = k[3]; sp.b1 = k[4]; sp.b3 = k[5];
   sp.strings = int(k[6]); sp.detune[0] = k[7]; sp.detune[1] = k[8]; sp.detune[2] = k[9];
-  sp.hDetune = k[10]; sp.Gv = k[11]; sp.Gh = k[12]; sp.Gvh = k[13]; sp.fMax = k[14]; sp.Xv = k[15]; sp.floor = 0;
+  sp.Xh = k[10]; sp.Gv = k[11]; sp.Gh = k[12]; sp.Gvh = k[13]; sp.fMax = k[14]; sp.Xv = k[15]; sp.floor = 0;
   s.clear();
   s.setup(sp);
   pm::HammerParams hp;
@@ -63,6 +65,7 @@ int pm_note_env(const double* k, const double* h, double sr, double seconds, dou
   const int frames = int(seconds / hop);
   float buf[4096];
   for (int f = 0; f < frames; ++f) {
+    if (d && d[0] > 0 && std::abs(f * hop - d[0]) < 0.5 * hop) s.setExtraLoss(d[1], d[2]);
     for (int n = 0; n < nPart; ++n) {
       double re = 0, im = 0;
       if (n < s.modes()) s.partialOutput(n, re, im);

@@ -79,7 +79,10 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
 - **Dampers**: after the damper's delay (grands 10–40 ms after key-up), add one rate σ_d to every
   mode of the key, with no change of frequency: σ_d ≈ A (f0 / 100 Hz)^β, A ≈ 10–18 /s, β ≈ 0.15
   (KB §10.14, which rejects a point contact on both branches). Return to the residual (≈ 20–30
-  dB/s) once a partial is 20–50 dB down. No dampers above ≈ F♯6.
+  dB/s) once a partial is 20–50 dB down. No dampers above ≈ F♯6. *Done in milestone 3* with the VCSL
+  Steinway B's measured fall per key (its rate law above E5) and landing; the fast fall matches. The
+  residual doesn't come out of the strings (MODEL.md): not faked with a level-triggered rate switch
+  (not physics); look for it again once the soundboard and the free strings are in (milestones 4–5).
 - **Half pedal**: σ_d scaled by the pedal depth (`ctx.pedal()`), a physical half-pedal that
   10d6/piano doesn't have.
 - **Sustain**: free strings (keys whose dampers are up and that aren't sounding) are driven by
@@ -168,9 +171,9 @@ measurements in its PR description.
 | 0 | **Scaffold and plan** — *done* (PR #1) | Template builds and passes `--check`; plan agreed |
 | 1 | **One string, physically right** — *done*: modal stiff lossy string, hammer with oversampled contact, velocity → speed, one polarisation, one string. Pulled forward from 3: `tools/make_tables.py` for all 88 keys, an interim damper. Added: **one smooth hammer for the keyboard** (`tools/fit_hammer.py`), because the per-key fits are too scattered to play (MODEL.md) | Done: the strike matches hammer_fit.py to 5 × 10⁻⁷ dB; energy 10⁻¹⁰; contact times within ×1.6 of KB §10.12 per register; the pp → ff change of tone 3.6 dB RMS from Iowa as played, better than a free level per dynamic on 42 of 49 keys |
 | 2 | **Unisons and the bridge** — *done*: two polarisations, 1–3 strings coupled through the bridge (G, X, cross term), integrated directly; string and bridge losses split per key from the recordings (the KB's next step 4: worth reporting back to the research repo); unison spread, polarisations, an uneven, slightly tilted blow fitted to Iowa's two-stage decay (`tools/fit_unison.py`), checked through the synth with the research repo's own `piano_partials.py` (`tools/check_decay.py`); culling below −114 dBFS | Done: middle and treble prompt, knee and aftersound within ≈ 1–5 dB and dB/s of Iowa's, beats 0.46–0.51 Hz against 0.44–0.64; the bass still loses energy too quickly (MODEL.md); the pedalled glissando ≈ 2× natively |
-| 3 | **The whole keyboard, measured**: the measured dampers (σ_d, delay and residual per key from the VCSL releases), key/damper noise, the perceptual score against Iowa on every key. From milestone 2: the **bass's too-quick decay** (prompt −15 against −11 dB/s, aftersound −3.0 against −1.6; partials above ≈ 1.6 kHz dying early on C2 as the polarisations' cents-constant detuning outgrows their coupling) and two-stage decay on too many partials | Per-key scores against Iowa reported; bass decays within ≈ 1 dB/s; stress runs clean |
-| 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb | Scores improve against milestone 3 in every register, energy between partials within ≈ 3 dB of the recordings |
-| 5 | **Pedals**: sympathetic strings through the bridge, half pedal, sostenuto, una corda, the pedal's knock | KB §10.11 aftersound ratios; KB §10.15 ringing decay |
+| 3 | **The whole keyboard, measured** — *done*: the measured dampers (rate and landing per key from the VCSL Steinway B's releases); the bass's too-quick decay (the polarisations split by the bridge's horizontal reactance, the measured bridge scaled per register, every partial to n = 40 scored); the perceptual score against Iowa on every key (`tools/score.py`, 10d6/piano's ear model) | Done: the bass's partials' first 20 dB and aftersound within ≈ 0.5 dB/s of Iowa's; the damper's fall within ≈ 10 % through E5; the score's baseline (MODEL.md). Not done: the damper's residual (no physical carrier in the strings; milestones 4–5); key/damper noise (needs the soundboard: milestone 4) |
+| 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb; the key's and damper's noise and the hammer's thump through the board. Milestone 3's score points here: the top octave 10 dB too quiet (its mid frequencies 54 % of the recording's loudness short), C5–C8 the furthest from the recordings | `tools/score.py --compare` against milestone 3: better in every register, the top octave's level within ≈ 3 dB; energy between partials within ≈ 3 dB of the recordings; the damper's residual looked for again |
+| 5 | **Pedals**: sympathetic strings through the bridge (and the undamped strings and duplex segments it drives with the pedal up too), half pedal, sostenuto, una corda, the pedal's knock. Two-string unisons' upper partials beat too deeply (MODEL.md): a frequency-dependent locking at the bridge to revisit with the board's admittance from milestone 4 | KB §10.11 aftersound ratios; KB §10.15 ringing decay; the damper's residual |
 | 6 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
 | 7 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
 | later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
@@ -180,6 +183,11 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
+- **Measured at milestone 3**: 1.3–1.4× on the pedalled glissando, **below the target**; 11× on
+  the demo. The bass now rings as long as the recordings', so more partials are alive at once. **Next:
+  a performance PR before milestone 4**: lay the modes out by component across partials so the
+  compiler vectorises the loop over partials (and consider single precision for the free modes);
+  renders must stay the same to the ear and the scores within noise.
 - **Measured at milestone 2** (1–3 strings × 2 polarisations per partial, the bridge between them),
   one core, native: ≈ 15× over the checks, 18× on the demo, **≈ 2× (1.9–2.0) on the pedalled
   glissando**: at the target, with no margin. Kept there by culling partials below ≈ −114 dBFS and
@@ -209,6 +217,9 @@ never decides how the model is built (§1).
 
 ## 7. Risks and open questions
 
+- **The damper's residual** (KB §10.13: 20–33 dB down, then 20–30 dB/s) has no carrier in the strings
+  alone. If the soundboard and the free strings don't supply it either, that is a weakness to raise
+  with the owner rather than paper over with a level-triggered rate change.
 - **The soundboard is generated, not measured.** It is the most likely weakness of a strict model
   (10d6/piano found the body's ring is what keeps high notes from sounding like bells). If scores
   in the treble stall, this is where to look first, and the first candidate for revisiting the
