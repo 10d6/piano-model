@@ -157,6 +157,6 @@ A2–A3 here and A4–A♭5 in the recordings; radiation is what's missing.
 
 One core, native (what the plugin runs): ≈ 45× realtime over the checks, 330× on a chord, 4–6× on a
 pedalled glissando over all 88 keys (`tests/glissando-pedal.json`, the worst case; it varies from run
-to run). In the browser (a demo, not a target; PLAN.md §1), Chromium on 6 Dec 2026: 3.7× on the
-glissando, 27–30× on `tests/demo.json`. synthkit's opt-in WebAssembly SIMD renders identically and
-makes those 5.0–5.5× and 43×; it is off for now (PLAN.md §6 says why).
+to run). In the browser (a demo, not a target; PLAN.md §1), Chromium on 6 Dec 2026, with synthkit's
+WebAssembly SIMD on (same sound bit for bit): 5.0–5.5× on the glissando, 43× on `tests/demo.json`
+(3.7× and 27–30× without it).

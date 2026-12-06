@@ -16,7 +16,7 @@ pianos in [10d6/instrument-research](https://github.com/10d6/instrument-research
 | How strict is "physically modelled"? | **Strict.** No recorded audio in the signal path: no samples, no recorded strike or soundboard response, no noise shaped from recordings. Recordings are used only to **fit parameters** and to **score** the result. Everything audible comes from a physical model. If the evaluation finds a weakness physics can't close, revisit this with the owner, never quietly. |
 | Reference piano | The **Iowa MIS Steinway B** (KB §10.1–10.8): the only open set with all 88 keys at three dynamics recorded at fixed gain, which is what pins the hammer (KB §10.12). The **VCSL** pianos (CC0) are second targets and the source for what Iowa lacks (dampers, release, pedal). Iowa has no formal licence ("may be used for any projects, without restrictions"); get written confirmation before any commercial release (KB §1). |
 | Kit changes | When the synth needs something synthkit lacks, it goes to synthkit as its own PR, and this repo moves its submodule in a following PR. (WebAssembly SIMD for the browser build is being handled in a separate conversation.) |
-| Performance | **The plugin is what counts.** The browser is a demo: for quick development and for players to preview sounds before installing the plugin. Performance is always worth improving, but no decision about the model, its tools or its accuracy is made to suit the browser's speed. Speed targets are set and measured natively (§6); browser speed is reported, not a gate. |
+| Performance | **The plugin is what counts.** The browser is a demo: for quick development and for players to preview sounds before installing the plugin. Performance is always worth improving, but no decision about the model, its tools or its accuracy is made to suit the browser's speed. Speed targets are set and measured natively (§6); browser speed is reported, not a gate. **No rewriting code to chase a benchmark:** write the model the clearest way, and change code for speed only when the native target needs it; free wins (a compiler flag) are fine. |
 | Relation to 10d6/piano | A separate instrument. 10d6/piano is a measured sine bank of the Salamander Grand; this repo is physics. Its tools and findings (one voice per key, restrike handover, sympathetic bank, culling, `tools/measure/perceptual.py`, `docs/TESTING.md`) are reused freely; its data (Salamander, CC BY) is not shipped here. |
 
 ## 2. Architecture
@@ -186,14 +186,10 @@ never decides how the model is built (§1).
   browser (Chromium, 6 Dec 2026): 3.7× on the glissando, 27–30× on `tests/demo.json`. (A first
   browser measurement of 0.9× on 5 Dec didn't repeat.) Milestone 2 multiplies the components by up
   to six.
-- **WebAssembly SIMD** (synthkit's opt-in `SYNTHKIT_WASM_SIMD`, API.md §11): measured on milestone 1,
-  it renders bit-for-bit the same and makes the browser ≈ 1.5× faster (glissando 3.7× → 5.0–5.5×,
-  demo 27–30× → 43×): the modes' rotations are independent per mode, so clang vectorises them.
-  **Not turned on for now**, because the plugin's window loads the same module: on a Mac whose
-  system WebKit lacks simd128 (older macOS without Safari 16.4) the plugin's page wouldn't start, a
-  hard plugin failure for a browser-only gain (§1). Revisit after milestone 2, whose coupled-mode
-  loop will be written with four partial sums for the output (the same order natively, so the
-  compilers can vectorise it on both).
+- **WebAssembly SIMD** (synthkit's opt-in `SYNTHKIT_WASM_SIMD`, API.md §11): **on** since milestone
+  1. One CMake line, no code written for it, the same sound bit for bit, and the browser ≈ 1.5×
+  faster (glissando 3.7× → 5.0–5.5×, demo 27–30× → 43×). It asks for simd128 in the browser and in
+  the plugin window's web view (macOS: WebKit 16.4+), which the owner is fine with.
 - **Target** (native, one core, the render tool's figure): the pedalled glissando ≥ 2× realtime with
   the full model, ordinary playing (`tests/demo.json`) ≥ 10×.
 - Levers when the target needs them, cheapest first: drop modes the hammer barely excited (most of
@@ -201,7 +197,8 @@ never decides how the model is built (§1).
   below a floor; fewer components for high partials (their beating is inaudible: 2 instead of 6
   above a few kHz); single precision for the free modes (keep double for the strike), in lanes of 4
   so the compiler vectorises them; run the free-string bank at half rate (as 10d6/piano does).
-  Each must leave the renders unchanged to the ear and the scores within noise.
+  Each must leave the renders unchanged to the ear and the scores within noise, and is done only
+  when the native target needs it (no rewriting for a benchmark, §1).
 
 ## 7. Risks and open questions
 
