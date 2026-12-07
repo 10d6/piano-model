@@ -1,8 +1,8 @@
 {
- "hp_hz": 90.73,
+ "hp_hz": 98.15,
  "hp_stages": 2,
- "shelf_hz": 500.0,
- "shelf_db": 2.305,
+ "shelf_hz": 2881.1,
+ "shelf_db": -4.041,
  "gain_anchors": [
   21,
   33,
@@ -14,16 +14,16 @@
   108
  ],
  "gain_db": [
-  2.876,
-  0.401,
-  -0.801,
-  1.628,
-  2.412,
-  -1.562,
-  -2.897,
-  -1.585
+  1.16,
+  -1.16,
+  -1.956,
+  1.791,
+  3.062,
+  -1.011,
+  -1.204,
+  2.689
  ],
- "out_gain": 2.53504,
+ "out_gain": 3.50327,
  "ref_db": 4.81,
- "note": "tools/fit_path.py on p6.csv: c 12.89 dB; ref_db, the median key's power at milestone 3 (recording - synth)"
+ "note": "tools/fit_path.py on p7.csv: c 15.70 dB; ref_db, the median key's power at milestone 3 (recording - synth)"
 }

@@ -206,6 +206,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     h.p = T::kFeltP[i];
     h.a = T::kFeltA[i] * 0.01 * ctx.get(synth.hardness) * T::kHammerMass[i] / h.mass;  // same felt, heavier head
     h.tilt = T::kTilt;
+    h.feltMass = T::kFeltLayerMass;
+    h.feltHz = T::kFeltLayerHz[i];
     for (int j = 0; j < 3; ++j) h.uneven[j] = T::kUneven * T::kStrikePattern[i][j];
     const double v = std::max(kMinSpeed, kSpeedFF * std::pow(vel / kVelFF, kTouchExp));
     str.strike(h, v);
