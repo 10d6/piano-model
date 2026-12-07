@@ -14,8 +14,8 @@ copied from it unchanged).
      the score is their mean. Signed per region (low < 500 Hz, mid, high > 4 kHz): + too loud.
 
 The recordings are aligned to their onset. The synth plays the key at velocity 30 / 64 / 110 for
-pp / mf / ff, held, mono on both channels (the recordings' two mics are over the bass and treble
-strings; the synth has no stereo yet). The Iowa sessions kept the gain fixed, so one playback gain is
+pp / mf / ff, held; each of its two microphones (since milestone 4) against the recording's own (over
+the bass and over the treble strings). The Iowa sessions kept the gain fixed, so one playback gain is
 set for the synth: its median early level (0-100 ms) at mf equals the recordings'. Everything else,
 the balance between keys and between dynamics included, is scored.
 

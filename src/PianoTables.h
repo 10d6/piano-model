@@ -206,6 +206,20 @@ inline constexpr double kXhRatio = -0.1163;        // bridge: horizontal reactan
 inline constexpr double kGhRatio = 0.1278;        // bridge: horizontal / vertical conductance
 inline constexpr double kGvhRatio = 0.2910;       // bridge: cross term / vertical conductance
 inline constexpr double kXRatio = 0.6698;         // bridge: vertical reactance / conductance (> 0 spring-like)
+// strike point, fraction of the speaking length: tools/data/strike_fit.json (Iowa's missing partials)
+inline constexpr double kStrikePoint[88] = {
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200,
+    0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200, 0.1200
+};
 // felt exponent p
 inline constexpr double kFeltP[88] = {
     2.3055, 2.3033, 2.3011, 2.2989, 2.2967, 2.2945, 2.2923, 2.2901,
@@ -262,5 +276,28 @@ inline constexpr double kStringMass[88] = {
     0.005026, 0.004756, 0.004501, 0.004259, 0.003829, 0.003443, 0.003096, 0.002783,
     0.002503, 0.002250, 0.002023, 0.001819, 0.001635, 0.001470, 0.001322, 0.001189
 };
+// each key's gain from the board to the microphones (dB): tools/data/path_fit.json
+inline constexpr double kPathGainDb[88] = {
+    0.798, 0.665, 0.532, 0.399, 0.266, 0.133, 0.000, -0.133,
+    -0.266, -0.399, -0.532, -0.665, -0.798, -0.845, -0.892, -0.940,
+    -0.987, -1.034, -1.081, -1.128, -1.175, -1.223, -1.270, -1.317,
+    -1.364, -1.129, -0.893, -0.658, -0.423, -0.188, 0.048, 0.283,
+    0.518, 0.753, 0.989, 1.224, 1.459, 1.563, 1.667, 1.771,
+    1.875, 1.979, 2.083, 2.187, 2.291, 2.395, 2.499, 2.603,
+    2.707, 2.450, 2.193, 1.935, 1.678, 1.421, 1.164, 0.907,
+    0.650, 0.393, 0.135, -0.122, -0.379, -0.440, -0.501, -0.562,
+    -0.623, -0.684, -0.745, -0.806, -0.867, -0.928, -0.989, -1.050,
+    -1.111, -0.928, -0.746, -0.563, -0.380, -0.197, -0.015, 0.168,
+    0.351, 0.534, 0.716, 0.899, 1.082, 1.265, 1.447, 1.630
+};
+inline constexpr double kRadHpHz = 96.53;      // radiation: high-pass corner (Hz; 0 none)
+inline constexpr int kRadHpStages = 2;          // its 2nd-order Butterworth sections
+inline constexpr double kRadShelfHz = 3135.2;  // radiation: high shelf
+inline constexpr double kRadShelfDb = -1.019;
+inline constexpr double kOutGain = 3.03678;      // board velocity (m/s) at the microphones to full scale
+inline constexpr double kKnockMass = 0.03579;     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)
+inline constexpr double kKnockExp = 1.4291;       // its momentum goes as (hammer speed)^this (fitted)
+inline constexpr double kKnockTau = 0.00050;     // s: the strike's knock, a half-sine force pulse
+inline constexpr double kReleaseTau = 0.00230;   // s: the release's (softer: the key's felt rail, the damper's felt)
 
 }  // namespace pm::tables

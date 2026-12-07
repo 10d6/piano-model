@@ -1,5 +1,5 @@
-// Physics checks of the string and hammer (src/model/PianoString.h) and of the tables the synth
-// plays (src/PianoTables.h). Run by CTest; exits non-zero on any failure.
+// Physics checks of the string and hammer (src/model/PianoString.h), the soundboard and radiation
+// (src/model/Soundboard.h, Radiation.h) and of the tables the synth plays (src/PianoTables.h). Run by CTest; exits non-zero on any failure.
 //
 //   ./build/piano_model_physics
 #include <cmath>
@@ -8,6 +8,8 @@
 
 #include "../PianoTables.h"
 #include "../model/PianoString.h"
+#include "../model/Radiation.h"
+#include "../model/Soundboard.h"
 
 using pm::PianoString;
 
@@ -400,9 +402,73 @@ int main() {
                 T::kDamperDelay[i] >= 0.003 && T::kDamperDelay[i] <= 0.04;
     }
     CHECK(dampers, "dampers to F#6 (1-40 /s, landing 3-40 ms after key-up), none above");
+    bool strike = true;
+    for (int i = 0; i < 88; ++i) strike = strike && T::kStrikePoint[i] >= 1.0 / 12 && T::kStrikePoint[i] <= 1.0 / 7;
+    CHECK(strike, "strike points %.3f (A0) to %.3f (C8), within 1/12-1/7 (KB §3.2: 1/7-1/9, the treble set per piano)",
+          T::kStrikePoint[0], T::kStrikePoint[87]);
     double top = 0;
     for (int m = 96; m <= 108; ++m) top = std::max(top, tc[m - 21][2]);
     CHECK(top < 1.0, "top octave (C7-C8) ff contact under 1 ms (longest %.2f ms; KB §3.2)", top);
+  }
+
+  std::printf("Soundboard\n");
+  {
+    static pm::Soundboard b;
+    b.prepare(48000);
+    const int n = b.modes();
+    int below500 = 0;
+    for (int m = 0; m < n; ++m) below500 += b.modeFreq(m) < 500;
+    const double density = (n - below500) / (1100.0 - 500.0);
+    CHECK(b.modeFreq(0) > 40 && b.modeFreq(0) < 110, "lowest mode %.0f Hz (a grand's board: ≈ 50-100 Hz)", b.modeFreq(0));
+    CHECK(density > 0.01 && density < 0.05, "modal density 500-1100 Hz %.3f /Hz (KB §4.2: 0.01-0.05)", density);
+    bool loss = true;
+    for (int m = 0; m < n; ++m) {
+      const double eta = b.modeSigma(m) / (3.14159265358979 * b.modeFreq(m));
+      loss = loss && eta > 0.01 && eta < 0.15;
+    }
+    CHECK(loss, "every mode's loss factor within 1-15 %% (the strung board: 5 %%, MODEL.md; the bare board 1-3 %%, KB §4.2)");
+    double e = 0;
+    int G = 0;
+    for (int s_ = 0; s_ < 8; ++s_)
+      for (double f = 150; f < 1000; f += 7, ++G) e += std::norm(b.transfer(s_, 0, f)) + std::norm(b.transfer(s_, 1, f));
+    const double mob = std::sqrt(e / (2 * G));
+    CHECK(mob > 0.5e-3 && mob < 3e-3, "mean mobility at the bridges %.2e s/kg, 150-1000 Hz (Ege: 1.3e-3)", mob);
+    // the response to a force impulse: passive (decays), as transfer() says (DC to the mean band)
+    float f0[32] = {}, z[32] = {}, l[32] = {}, r[32] = {}, hl[32] = {}, hr[32] = {};
+    const float* nodes[pm::kBoardNodes];
+    for (auto& p_ : nodes) p_ = z;
+    nodes[3] = f0;
+    f0[0] = 48000.f;   // 1 N s
+    b.clear();
+    b.process(nodes, l, r, hl, hr, 32);
+    const double e0 = b.energy();
+    f0[0] = 0;
+    for (int i = 0; i < 48000 / 32; ++i) { for (int k = 0; k < 32; ++k) l[k] = r[k] = 0; b.process(nodes, l, r, hl, hr, 32); }
+    CHECK(b.energy() < e0 * 1e-3, "an impulse's ring has fallen %.0f dB after 1 s (passive)", 10 * std::log10(b.energy() / e0));
+    // the voices' share of the mean-value band at each microphone is the modal part's own rms level
+    bool hi = true;
+    for (int s_ = 0; s_ < pm::kBoardNodes; ++s_) {
+      auto c = b.coupling(s_ < 2 ? 21 + 19 * s_ : 41 + (s_ - 2) * 67 / 5);
+      hi = hi && c.hi[0] > 0.3e-3 && c.hi[0] < 4e-3 && c.hi[1] > 0.3e-3 && c.hi[1] < 4e-3;
+    }
+    CHECK(hi, "every key's mean-value band at both microphones within 0.3-4e-3 s/kg");
+    // the radiation filter does what its gain says (what tools/fit_path.py fits)
+    pm::Radiation rad;
+    pm::RadiationParams rp;
+    namespace T = pm::tables;
+    rp.hpHz = T::kRadHpHz; rp.hpStages = T::kRadHpStages; rp.shelfHz = T::kRadShelfHz; rp.shelfDb = T::kRadShelfDb;
+    rad.prepare(48000, rp);
+    double worst = 0;
+    for (double f : {60.0, 150.0, 400.0, 1500.0, 5000.0}) {
+      rad.clear();
+      static float x[48000], y[48000];
+      for (int i = 0; i < 48000; ++i) x[i] = y[i] = float(std::sin(2 * 3.14159265358979 * f * i / 48000));
+      rad.process(x, y, 48000);
+      double a = 0;
+      for (int i = 24000; i < 48000; ++i) a += double(x[i]) * x[i];
+      worst = std::max(worst, std::abs(10 * std::log10(a / 12000) - rad.gainDb(f, 48000)));
+    }
+    CHECK(worst < 0.05, "the radiation filter's gain as fitted (worst %.3f dB, 60 Hz-5 kHz)", worst);
   }
 
   std::printf(failures ? "FAILED: %d\n" : "OK\n", failures);

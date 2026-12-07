@@ -30,7 +30,7 @@ def main(research, build):
     import hammer_fit as hf
     keys = hf.load(os.path.join(research, "data", "struck_string_measurements", "piano_iowa"))
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "PianoTables.h")).read()
-    T = {n: table(src, n) for n in ("kStretchCents", "kB", "kStringMass", "kHammerMass", "kFeltP", "kFeltA")}
+    T = {n: table(src, n) for n in ("kStretchCents", "kB", "kStringMass", "kHammerMass", "kFeltP", "kFeltA", "kStrikePoint")}
     lib = ctypes.CDLL(os.path.join(build, "libpiano_model_strike.so"))
     D, P = ctypes.c_double, np.ctypeslib.ndpointer(np.float64, flags="C_CONTIGUOUS")
     lib.pm_strike.argtypes = [D] * 9 + [ctypes.c_int, P, P]
@@ -45,7 +45,7 @@ def main(research, build):
         S = []
         for v in speeds:
             amp, st = np.zeros(nmax), np.zeros(4)
-            lib.pm_strike(f1 / np.sqrt(1 + B), B, 0.12, r, T["kFeltA"][i], T["kFeltP"][i], v, 192000.0, 16000.0, nmax, amp, st)
+            lib.pm_strike(f1 / np.sqrt(1 + B), B, T["kStrikePoint"][i], r, T["kFeltA"][i], T["kFeltP"][i], v, 192000.0, 16000.0, nmax, amp, st)
             S.append(20 * np.log10(amp[k["n"] - 1] + 1e-30))
         E = k["L"] - np.array(S)
         E -= E.mean(0)

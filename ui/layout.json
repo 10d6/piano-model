@@ -15,6 +15,9 @@
         },
         {
           "param": "hammer.strike"
+        },
+        {
+          "param": "key.noise"
         }
       ]
     },
@@ -32,6 +35,29 @@
         },
         {
           "param": "string.stretch"
+        }
+      ]
+    },
+    {
+      "title": "Soundboard",
+      "controls": [
+        {
+          "param": "board.body"
+        }
+      ]
+    },
+    {
+      "title": "Room",
+      "controls": [
+        {
+          "param": "room.mix",
+          "size": "large"
+        },
+        {
+          "param": "room.space"
+        },
+        {
+          "param": "room.decay"
         }
       ]
     },

@@ -72,8 +72,10 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   the modes' current state (what commuted or sample-based pianos can't do).
 - Una corda: the hammer meets only some of the unison's strings; the coupled-mode solve already
   carries energy to the unstruck one (KB §5.2).
-- Later: Stulov hysteresis, the shank mode near 260 Hz (KB §3.1–3.2), touch noises (KB §3.3)
-  modelled as impacts on the key frame, not recorded.
+- Milestone 5: Stulov hysteresis (the felt's own loss), fitted to the absolute spectra the path
+  (§2.5) now makes measurable; the strike point per key (measured at milestone 4). Later: the shank
+  mode near 260 Hz (KB §3.1–3.2). *Done in milestone 4:* the key's knock at the keybed (KB §3.3) as an
+  impact into the board, not recorded.
 
 ### 2.3 Dampers and pedals [KB §5.3, §10.11, §10.13–10.15]
 - **Dampers**: after the damper's delay (grands 10–40 ms after key-up), add one rate σ_d to every
@@ -82,7 +84,8 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   dB/s) once a partial is 20–50 dB down. No dampers above ≈ F♯6. *Done in milestone 3* with the VCSL
   Steinway B's measured fall per key (its rate law above E5) and landing; the fast fall matches. The
   residual doesn't come out of the strings (MODEL.md): not faked with a level-triggered rate switch
-  (not physics); look for it again once the soundboard and the free strings are in (milestones 4–5).
+  (not physics). Looked for in the board at milestone 4: not there (its modes ring out far faster);
+  the free strings and duplex segments are next (milestone 6).
 - **Half pedal**: σ_d scaled by the pedal depth (`ctx.pedal()`), a physical half-pedal that
   10d6/piano doesn't have.
 - **Sustain**: free strings (keys whose dampers are up and that aren't sounding) are driven by
@@ -103,18 +106,21 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   Target: ≈ 3 resolvable phantoms at pp, 7.5 at mf, 15 at ff on the lowest keys.
 - The first longitudinal mode at ≈ 12.7–20× f0, ≈ 20 dB below its neighbours.
 
-### 2.5 Soundboard, radiation and space [KB §4, §6]
+### 2.5 Soundboard, radiation and space [KB §4, §6] — *done in milestone 4*
 - No open grand-soundboard admittance or radiation data exists (KB §4.1, §6), so the board is
-  **generated from published statistics**: a modal bank below ≈ 1.1 kHz (modal density 0.01–0.05
-  /Hz, loss factor ≈ 2 %, lowest mode ≈ 100 Hz) and Skudrzyk's mean-value response above, with
-  the inter-rib regime (KB §4.2). It gives the bridge admittance's frequency dependence and the
-  body's ring after the strike.
-- The **radiation/microphone filter** is the one stage fitted directly to the recordings: a smooth
-  filter per register, the part "between string and microphone" that cancels out of the hammer
-  fits (KB §10.12). It is a few parameters per register, not a recorded response.
-- Stereo: two listening points like the Iowa pair (one over the bass strings, one over the
-  treble), or a placement control. Room: synthkit's `dsp::Reverb` (API.md §8b); 0 is the dry,
-  close-miked piano that the recordings are.
+  **generated from published statistics**: a modal plate below ≈ 1.1 kHz (0.037 modes/Hz, lowest mode
+  62 Hz, mean mobility 1.6 × 10⁻³ s/kg as Ege's) and Skudrzyk's mean value above. Measured against
+  the recordings, the generated modes cost more than they add: a generated board can't put its peaks
+  where the real one has them. So the default is the **smooth** board (its mean value at every
+  frequency) and the **resonant** one is an option (the Body parameter). MODEL.md has the numbers.
+- The **radiation/microphone filter** is the one stage fitted directly to the recordings, through
+  the synth (`tools/measure_path.py`, `tools/fit_path.py`): a 97 Hz high-pass (24 dB/octave), a −1 dB
+  shelf above 3.1 kHz, and a smooth gain per key (±3 dB) matched to each key's whole partial power.
+- **The path showed the source's errors** (MODEL.md): sorted by partial number, the treble's partials
+  2–8 are 6–22 dB too strong at the hammer, and the strike point moves toward the string's end above
+  C4. Both are milestone 5's.
+- Stereo: two microphones like the Iowa pair (one over the bass strings, one over the treble). Room:
+  synthkit's `dsp::Reverb` (API.md §8b), off by default: the dry, close-miked piano the recordings are.
 
 ### 2.6 Voices and the engine (synthkit)
 - `features.voices` ≈ 128 slots, `voiceModes: ["poly"]`, `standardEnvelopes: 0` (the strings
@@ -172,10 +178,11 @@ measurements in its PR description.
 | 1 | **One string, physically right** — *done*: modal stiff lossy string, hammer with oversampled contact, velocity → speed, one polarisation, one string. Pulled forward from 3: `tools/make_tables.py` for all 88 keys, an interim damper. Added: **one smooth hammer for the keyboard** (`tools/fit_hammer.py`), because the per-key fits are too scattered to play (MODEL.md) | Done: the strike matches hammer_fit.py to 5 × 10⁻⁷ dB; energy 10⁻¹⁰; contact times within ×1.6 of KB §10.12 per register; the pp → ff change of tone 3.6 dB RMS from Iowa as played, better than a free level per dynamic on 42 of 49 keys |
 | 2 | **Unisons and the bridge** — *done*: two polarisations, 1–3 strings coupled through the bridge (G, X, cross term), integrated directly; string and bridge losses split per key from the recordings (the KB's next step 4: worth reporting back to the research repo); unison spread, polarisations, an uneven, slightly tilted blow fitted to Iowa's two-stage decay (`tools/fit_unison.py`), checked through the synth with the research repo's own `piano_partials.py` (`tools/check_decay.py`); culling below −114 dBFS | Done: middle and treble prompt, knee and aftersound within ≈ 1–5 dB and dB/s of Iowa's, beats 0.46–0.51 Hz against 0.44–0.64; the bass still loses energy too quickly (MODEL.md); the pedalled glissando ≈ 2× natively |
 | 3 | **The whole keyboard, measured** — *done*: the measured dampers (rate and landing per key from the VCSL Steinway B's releases); the bass's too-quick decay (the polarisations split by the bridge's horizontal reactance, the measured bridge scaled per register, every partial to n = 40 scored); the perceptual score against Iowa on every key (`tools/score.py`, 10d6/piano's ear model) | Done: the bass's partials' first 20 dB and aftersound within ≈ 0.5 dB/s of Iowa's; the damper's fall within ≈ 10 % through E5; the score's baseline (MODEL.md). Not done: the damper's residual (no physical carrier in the strings; milestones 4–5); key/damper noise (needs the soundboard: milestone 4) |
-| 4 | **Soundboard, radiation, space**: generated board, the radiation filter fitted per register, stereo, reverb; the key's and damper's noise and the hammer's thump through the board. Milestone 3's score points here: the top octave 10 dB too quiet (its mid frequencies 54 % of the recording's loudness short), C5–C8 the furthest from the recordings | `tools/score.py --compare` against milestone 3: better in every register, the top octave's level within ≈ 3 dB; energy between partials within ≈ 3 dB of the recordings; the damper's residual looked for again |
-| 5 | **Pedals**: sympathetic strings through the bridge (and the undamped strings and duplex segments it drives with the pedal up too), half pedal, sostenuto, una corda, the pedal's knock. Two-string unisons' upper partials beat too deeply (MODEL.md): a frequency-dependent locking at the bridge to revisit with the board's admittance from milestone 4 | KB §10.11 aftersound ratios; KB §10.15 ringing decay; the damper's residual |
-| 6 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
-| 7 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
+| 4 | **Soundboard, radiation, space** — *done*: a generated board (smooth by default, resonant as an option: the generated modes cost more in the score than they add, MODEL.md), the path from strings to microphones measured through the synth (`tools/measure_path.py`) and fitted (`tools/fit_path.py`: a 97 Hz high-pass, a −1 dB treble shelf, a gain per key), two microphones, the kit's room, the keys' knocks (the strike's fitted to Iowa's treble, the damper's landing from physics). The path showed what's left is at the source: the strike point moves to ≈ 0.105 / 0.09 in the treble (measured, not yet applied) and the treble hammer is 6–22 dB too bright | Done: the balance across the keyboard within ≈ 1 dB to B6 (was −2.3 to +1.0), the top octave −10.5 → −5.1 dB (better on 32 of 36 cases); overall 48.3 → 47.6 % as played, 46.4 → 45.8 % level-matched. Not met: better in every register (timbre and decay barely moved), the top octave within 3 dB; the damper's residual not in the board (milestone 6) |
+| 5 | **The source, absolutely**: the felt's own loss (Stulov's hysteresis, KB §2.2) and the measured strike points, fitted with the hammer to the absolute spectra now that the path is known (the hammer fit has only pinned the change of tone with dynamics), above all the treble from A4 up; then the path refitted | The path by partial number flat within ≈ 3 dB in every register; check_tone no worse; `score.py --compare` against milestone 4 better in C5–C8, the top octave's level within ≈ 3 dB |
+| 6 | **Pedals**: sympathetic strings through the bridge (and the undamped strings and duplex segments it drives with the pedal up too), half pedal, sostenuto, una corda, the pedal's knock. Two-string unisons' upper partials beat too deeply (MODEL.md): a frequency-dependent locking at the bridge to revisit with the board's admittance from milestone 4 | KB §10.11 aftersound ratios; KB §10.15 ringing decay; the damper's residual |
+| 7 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
+| 8 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
 | later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
 
 ## 6. Speed budget
@@ -183,6 +190,9 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
+- **Measured at milestone 4**: the board, smooth or resonant, the radiation, the knocks and the
+  room cost a few per cent: 3.2–3.4× on the pedalled glissando, 27× on the demo, ≈ 20× over the
+  checks.
 - **After the layout PR** (stacked on milestone 3): the modes are laid out by component across
   partials, so the compiler vectorises the loop over partials, and the loop stops at the highest
   partial still sounding. Renders are bit-identical. On one machine in one session, the pedalled
@@ -222,10 +232,12 @@ never decides how the model is built (§1).
 - **The damper's residual** (KB §10.13: 20–33 dB down, then 20–30 dB/s) has no carrier in the strings
   alone. If the soundboard and the free strings don't supply it either, that is a weakness to raise
   with the owner rather than paper over with a level-triggered rate change.
-- **The soundboard is generated, not measured.** It is the most likely weakness of a strict model
-  (10d6/piano found the body's ring is what keeps high notes from sounding like bells). If scores
-  in the treble stall, this is where to look first, and the first candidate for revisiting the
-  strictness decision with the owner.
+- **The soundboard is generated, not measured.** Milestone 4 measured what that costs: its modes
+  can't fall where the real board's do, and the score prefers the smooth (mean-value) board, which is
+  the default. The treble's shortfall turned out to be at the hammer, not the board (MODEL.md), so
+  strictness isn't what limits the treble yet. If, with the source right (milestone 5), the treble
+  still lacks the body's ring that 10d6/piano found keeps high notes from sounding like bells, the
+  resonant board and then the strictness decision are the places to look, with the owner.
 - **The hammer's absolute stiffness and mass** trade against each other in the fits (KB §10.12);
   only their ratio and p are pinned. Literature masses are used until a measured set exists.
 - **Grand bridge admittance** has no open data; milestone 2 fits its real part per register from

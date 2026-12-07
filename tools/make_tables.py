@@ -93,6 +93,32 @@ def load_damper_fit():
     return dict(v_fraction=1.0, h_fraction=1.0)
 
 
+def load_path_fit():
+    """tools/data/path_fit.json (tools/fit_path.py): the radiation filter and each key's gain from the
+    board to the microphones, or no filter before it exists."""
+    path = os.path.join(HERE, "data", "path_fit.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    return dict(hp_hz=0.0, hp_stages=1, shelf_hz=2000.0, shelf_db=0.0, gain_anchors=[21, 108], gain_db=[0.0, 0.0], out_gain=2.0)
+
+
+def load_strike_fit():
+    """tools/data/strike_fit.json (tools/fit_strike.py): the strike point per key, or 0.12 before it exists."""
+    path = os.path.join(HERE, "data", "strike_fit.json")
+    if os.path.exists(path):
+        f = json.load(open(path))
+        return np.interp(KEYS, f["anchors"], f["x0"])
+    return np.full(len(KEYS), 0.12)
+
+
+def load_knock_fit():
+    """tools/data/knock_fit.json (tools/fit_knock.py): the key's knock, or a first guess before it exists."""
+    path = os.path.join(HERE, "data", "knock_fit.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    return dict(mass=0.05, exp=1.0, tau_ms=0.5, release_tau_ms=2.3)
+
+
 def damper_measured(research):
     """The VCSL Steinway B's release samples (piano_vcsl_steinway_b_release_notes.csv; median over
     layers per key, smoothed): the damper's fast fall (dB/s, partials 1-6) and its landing after
@@ -211,6 +237,9 @@ def main(research, out):
     G = G * gs
     spread = np.exp(np.interp(KEYS, fit["anchors"], np.log(fit["cents"])))
 
+    pfit = load_path_fit()
+    path_gain = np.interp(KEYS, pfit["gain_anchors"], pfit["gain_db"])
+
     names = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
     def arr(name, v, fmt, doc):
         typ = "int" if fmt == "%d" else "double"
@@ -246,10 +275,22 @@ def main(research, out):
     h.append(f"inline constexpr double kGhRatio = {fit['gh_ratio']:.4f};        // bridge: horizontal / vertical conductance\n")
     h.append(f"inline constexpr double kGvhRatio = {fit['gvh_ratio']:.4f};       // bridge: cross term / vertical conductance\n")
     h.append(f"inline constexpr double kXRatio = {fit.get('x_ratio', 0.0):.4f};         // bridge: vertical reactance / conductance (> 0 spring-like)\n")
+    h.append(arr("kStrikePoint", load_strike_fit(), "%.4f", "strike point, fraction of the speaking length: tools/data/strike_fit.json (Iowa's missing partials)"))
     h.append(arr("kFeltP", p, "%.4f", "felt exponent p"))
     h.append(arr("kFeltA", a, "%.2f", "felt force per unit hammer mass at 0.5 mm compression (m/s^2)"))
     h.append(arr("kHammerMass", mh, "%.6f", "hammer mass (kg), literature"))
     h.append(arr("kStringMass", Ms, "%.6f", "struck strings' total mass (kg) = hammer mass / fitted ratio"))
+    h.append(arr("kPathGainDb", path_gain, "%.3f", "each key's gain from the board to the microphones (dB): tools/data/path_fit.json"))
+    h.append(f"inline constexpr double kRadHpHz = {pfit['hp_hz']:.2f};      // radiation: high-pass corner (Hz; 0 none)\n")
+    h.append(f"inline constexpr int kRadHpStages = {int(pfit['hp_stages'])};          // its 2nd-order Butterworth sections\n")
+    h.append(f"inline constexpr double kRadShelfHz = {pfit['shelf_hz']:.1f};  // radiation: high shelf\n")
+    h.append(f"inline constexpr double kRadShelfDb = {pfit['shelf_db']:.3f};\n")
+    h.append(f"inline constexpr double kOutGain = {pfit['out_gain']:.5f};      // board velocity (m/s) at the microphones to full scale\n")
+    kfit = load_knock_fit()
+    h.append(f"inline constexpr double kKnockMass = {kfit['mass']:.5f};     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)\n")
+    h.append(f"inline constexpr double kKnockExp = {kfit.get('exp', 1.0):.4f};       // its momentum goes as (hammer speed)^this (fitted)\n")
+    h.append(f"inline constexpr double kKnockTau = {kfit['tau_ms'] * 1e-3:.5f};     // s: the strike's knock, a half-sine force pulse\n")
+    h.append(f"inline constexpr double kReleaseTau = {kfit.get('release_tau_ms', 2.3) * 1e-3:.5f};   // s: the release's (softer: the key's felt rail, the damper's felt)\n")
     h.append("\n}  // namespace pm::tables\n")
     open(out, "w").write("".join(h))
 
