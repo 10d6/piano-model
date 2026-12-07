@@ -10,6 +10,7 @@
 #include <synthkit/synth.h>
 
 #include "PianoTables.h"
+#include "model/FreeStrings.h"
 #include "model/PianoString.h"
 #include "model/Radiation.h"
 #include "model/Soundboard.h"
@@ -78,6 +79,7 @@ struct PianoVoice : Voice {
     knocking = knockF0 != 0;
   }
   float buf[kControlBlock] = {};
+  float vext[kControlBlock] = {};
 };
 
 struct PianoModel : Synth {
@@ -87,6 +89,30 @@ struct PianoModel : Synth {
   pm::Radiation radiation;
   dsp::Reverb reverb;
   float node[pm::kBoardNodes][kControlBlock] = {};   // the voices' forces at the bridge nodes (x kOutGain)
+  float rawF[pm::kBoardNodes][kControlBlock] = {};   // the same in newtons, unscaled: what moves the bridge
+  // the strings no hammer struck (model/FreeStrings.h)
+  pm::FreeStrings freeStrings;
+  float keyF[pm::FreeStrings::kKeys][kControlBlock] = {};
+  pm::Soundboard::Coupling keyCp[pm::FreeStrings::kKeys];
+  double keyGain[pm::FreeStrings::kKeys] = {};
+  double nodeG[pm::kBoardNodes] = {};
+  long block = 0;
+  // the bridge's velocity at each key from every other string, kRing samples of it: the struck strings
+  // are driven by it kDriveDelay samples late (each partial's drive turned forward to match)
+  static constexpr int kRing = 64, kDriveDelay = kControlBlock;
+  float vRing[pm::FreeStrings::kKeys][kRing] = {};
+  float keyRaw[pm::FreeStrings::kKeys][kControlBlock] = {};   // each voiced key's own force (N)
+  float vNode[pm::kBoardNodes][kControlBlock] = {};
+  long sampleTime = 0;
+  long voicedBlock[pm::FreeStrings::kKeys] = {};
+  double pedalDepth = 0;
+  long pedalBlock = -1;
+  double builtStretch = -1, builtStiffness = -1, builtBridge = -1, builtUnison = -1;
+  // the pedal's own knock (KB §10.15): a half-sine force into the bridge along its length when the
+  // damper rail lifts (press) and when it lands (release), so the press sets the free strings ringing
+  double lastDepth = 0;
+  int pedalKnockAt = 0, pedalKnockLen = 1;
+  double pedalKnockF = 0;   // N
   float hiL[kControlBlock] = {}, hiR[kControlBlock] = {};
   float revL[kControlBlock] = {}, revR[kControlBlock] = {}, wetL[kControlBlock] = {}, wetR[kControlBlock] = {};
 
@@ -105,7 +131,12 @@ struct PianoModel : Synth {
     roomDecay = b.add("room.decay").name("Decay").range(25, 400).log().def(100).unit("%").group("Room");
   }
 
+  double sampleRate = 48000;
+  double meanHi[2] = {0, 0};
+  static constexpr double kPedalKnockTau = 0.006;   // s: its energy at 63-125 Hz (KB §10.15)
+
   void prepare(const PrepareInfo& info) override {
+    sampleRate = info.sampleRate;
     board.prepare(info.sampleRate);
     board.setConductanceSlope(pm::tables::kBridgeGSlope);
     pm::RadiationParams rp;
@@ -116,18 +147,67 @@ struct PianoModel : Synth {
     radiation.prepare(info.sampleRate, rp);
     reverb.prepare(info.sampleRate);
     for (auto& n : node) std::fill(n, n + kControlBlock, 0.f);
+    for (auto& n : rawF) std::fill(n, n + kControlBlock, 0.f);
+    freeStrings.prepare(info.sampleRate);
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
+      keyCp[k] = board.coupling(21 + k);
+      keyGain[k] = std::pow(10.0, pm::tables::kPathGainDb[k] / 20) * pm::tables::kOutGain;
+      voicedBlock[k] = -1;
+      meanHi[0] += keyCp[k].hi[0] / 88.0;
+      meanHi[1] += keyCp[k].hi[1] / 88.0;
+    }
+    lastDepth = 0;
+    pedalKnockAt = pedalKnockLen = 0;
+    builtStretch = builtStiffness = builtBridge = -1;
+    block = 0;
+    sampleTime = 0;
+    for (auto& r : vRing) std::fill(r, r + kRing, 0.f);
   }
 
-  // The voices have added their mean-value band into io and their forces into node[]: the board's
-  // modes, the crossover, the radiation, then the room (or the multi's shared one).
+  // (Re)build the free strings for the current stretch, stiffness and bridge (not while playing).
+  void buildFreeStrings(double stretchPct, double stiffPct, double bridgePct, double unisonPct) {
+    namespace T = pm::tables;
+    pm::FreeStrings::Key keys[pm::FreeStrings::kKeys];
+    double gs[pm::kBoardNodes] = {}, ws[pm::kBoardNodes] = {};
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
+      auto& K = keys[k];
+      K.B = T::kB[k] * 0.01 * stiffPct;
+      const double f1 = 440.0 * std::pow(2.0, (k + 21 - 69 + 0.01 * stretchPct * 0.01 * T::kStretchCents[k]) / 12);
+      K.f0 = f1 / std::sqrt(1 + K.B);
+      K.b1 = T::kB1[k];
+      K.b3 = T::kB3[k];
+      K.Ms = T::kStringMass[k];
+      K.strings = T::kStrings[k];
+      for (int j = 0; j < 3; ++j) {
+        K.detune[j] = T::kUnisonCents[k] * 0.01 * unisonPct * T::kUnisonPattern[k][j];
+        K.bDev[j] = T::kBSpread * T::kBPattern[k][j];
+      }
+      K.damper = T::kDamperRate[k] * T::kDamperVFraction;
+      K.n0 = keyCp[k].n0; K.n1 = keyCp[k].n1; K.w0 = keyCp[k].w0; K.w1 = keyCp[k].w1;
+      const double G = T::kBridgeG[k] * 0.01 * bridgePct;
+      gs[K.n0] += K.w0 * G; ws[K.n0] += K.w0;
+      gs[K.n1] += K.w1 * G; ws[K.n1] += K.w1;
+    }
+    for (int s = 0; s < pm::kBoardNodes; ++s) nodeG[s] = ws[s] > 0 ? gs[s] / ws[s] : 0;
+    freeStrings.build(keys);
+    builtStretch = stretchPct; builtStiffness = stiffPct; builtBridge = bridgePct; builtUnison = unisonPct;
+  }
+
+  // The voices have added their mean-value band into io and their forces into node[] (and rawF[]):
+  // the free strings, the board's modes, the crossover, the radiation, then the room (or the multi's
+  // shared one).
   void processGlobal(GlobalContext& ctx, Buffer& io) override {
     const int n = std::min(io.frames, kControlBlock);
     board.setModal(ctx.choice(body) == 1);
     for (int i = 0; i < n; ++i) { hiL[i] = io.left[i]; hiR[i] = io.right[i]; io.left[i] = io.right[i] = 0; }
+    runFreeStrings(ctx, n);
     const float* nodes[pm::kBoardNodes];
     for (int s = 0; s < pm::kBoardNodes; ++s) nodes[s] = node[s];
     board.process(nodes, io.left, io.right, hiL, hiR, n);
     for (auto& b : node) std::fill(b, b + n, 0.f);
+    for (auto& b : rawF) std::fill(b, b + n, 0.f);
+    ++block;
+    sampleTime += n;
     radiation.process(io.left, io.right, n);
     if (ctx.bus().shared) return;   // the kit sends this output to the multi's room
     Ramp mix = ctx.ramp(roomMix);
@@ -139,6 +219,69 @@ struct PianoModel : Synth {
         io.left[i] += mix.at(i) * 0.01f * float(kWet) * wetL[i];
         io.right[i] += mix.at(i) * 0.01f * float(kWet) * wetR[i];
       }
+  }
+
+  // The free strings this block: which keys are voiced, how far the dampers are lifted, the bridge's
+  // motion driving them, and their forces into the board through each key's path.
+  void runFreeStrings(GlobalContext& ctx, int n) {
+    const double st = ctx.get(stretch), sf = ctx.get(stiffness), br = ctx.get(bridge), un = ctx.get(unison);
+    if (st != builtStretch || sf != builtStiffness || br != builtBridge || un != builtUnison) buildFreeStrings(st, sf, br, un);
+    double depth = pedalDepth;
+    if (pedalBlock != block) {   // no voice reported it: the kit's half-pedal mapping of CC64
+      double x = ctx.cc(64);
+      if (x > 1) x /= 127;
+      depth = std::clamp((x - 0.10) / 0.75, 0.0, 1.0);
+    }
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) freeStrings.setKey(k, voicedBlock[k] == block, depth);
+    if ((lastDepth < 0.5) != (depth < 0.5)) {   // the rail lifts or lands
+      const double p = depth >= 0.5 ? pm::tables::kPedalPress : pm::tables::kPedalRelease;
+      pedalKnockLen = std::max(2, int(kPedalKnockTau * sampleRate + 0.5));
+      pedalKnockF = 1.5707963267948966 * p / kPedalKnockTau;
+      pedalKnockAt = 0;
+    }
+    lastDepth = depth;
+    if (pedalKnockAt < pedalKnockLen) {
+      const int nb = pm::kBoardNodes - 2;
+      for (int i = 0; i < n && pedalKnockAt < pedalKnockLen; ++i, ++pedalKnockAt) {
+        const float f = float(pedalKnockF * std::sin(3.141592653589793 * (pedalKnockAt + 0.5) / pedalKnockLen) / nb);
+        for (int s = 0; s < nb; ++s) {
+          rawF[s][i] += f;
+          node[s][i] += float(f * pm::tables::kOutGain);
+        }
+        const float h = float(f * pm::tables::kOutGain * nb);
+        hiL[i] += h * float(meanHi[0]);
+        hiR[i] += h * float(meanHi[1]);
+      }
+    }
+    const float* f[pm::kBoardNodes];
+    for (int s = 0; s < pm::kBoardNodes; ++s) f[s] = rawF[s];
+    float* out[pm::FreeStrings::kKeys];
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) out[k] = keyF[k];
+    float* vn[pm::kBoardNodes];
+    for (int s = 0; s < pm::kBoardNodes; ++s) vn[s] = vNode[s];
+    freeStrings.process(f, nodeG, pm::kBoardNodes - 2, n, out, vn);
+    // each key's bridge velocity less its own strings' share (their own coupling is in PianoString)
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
+      const auto& c = keyCp[k];
+      const bool voiced = voicedBlock[k] == block;
+      const double self = c.w0 * c.w0 * nodeG[c.n0] + c.w1 * c.w1 * nodeG[c.n1];
+      for (int i = 0; i < n; ++i) {
+        const double v = c.w0 * vNode[c.n0][i] + c.w1 * vNode[c.n1][i] - (voiced ? self * keyRaw[k][i] : 0.0);
+        vRing[k][(sampleTime + i) & (kRing - 1)] = float(v);
+      }
+    }
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
+      if (!freeStrings.active(k)) continue;
+      const auto& c = keyCp[k];
+      const float g = float(keyGain[k]);
+      for (int i = 0; i < n; ++i) {
+        const float b = g * keyF[k][i];
+        node[c.n0][i] += c.w0 * b;
+        node[c.n1][i] += c.w1 * b;
+        hiL[i] += c.hi[0] * b;
+        hiR[i] += c.hi[1] * b;
+      }
+    }
   }
 
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<PianoVoice>(*this); }
@@ -199,6 +342,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
     sp.gRatio = gRatio;
+    str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);
     pm::HammerParams h;
@@ -209,6 +353,10 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     h.feltMass = T::kFeltLayerMass;
     h.feltHz = T::kFeltLayerHz[i];
     for (int j = 0; j < 3; ++j) h.uneven[j] = T::kUneven * T::kStrikePattern[i][j];
+    double soft = ctx.cc(67);
+    if (soft > 1) soft /= 127;
+    if (soft >= 0.5 && T::kStrings[i] >= 2) h.uneven[T::kStrings[i] - 1] = -1;   // una corda: the action shifted,
+                                                                                  // the hammer misses a string
     const double v = std::max(kMinSpeed, kSpeedFF * std::pow(vel / kVelFF, kTouchExp));
     str.strike(h, v);
     kb = synth.board.keybed(key);
@@ -244,25 +392,40 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
   }
   // the bridge force (x the key's path gain and the output gain) into the board at the key's two
   // nodes, and the key's share of the board's mean-value band straight to the output
+  synth.voicedBlock[i] = synth.block;    // its strings are this voice's: the free-string bank skips them
+  synth.pedalDepth = ctx.pedal();
+  synth.pedalBlock = synth.block;
   std::fill(buf, buf + out.frames, 0.f);
-  str.process(buf, out.frames, gain * T::kOutGain);
+  for (int k = 0; k < out.frames; ++k)   // the bridge's motion from the other strings, kDriveDelay samples ago
+    vext[k] = synth.vRing[i][(synth.sampleTime + k - PianoModel::kDriveDelay) & (PianoModel::kRing - 1)];
+  str.process(buf, out.frames, 1.0, vext);     // the force on the bridge (N)
+  std::copy(buf, buf + out.frames, synth.keyRaw[i]);
+  const float g = float(gain * T::kOutGain);
   float* n0 = synth.node[cp.n0];
   float* n1 = synth.node[cp.n1];
+  float* r0 = synth.rawF[cp.n0];
+  float* r1 = synth.rawF[cp.n1];
   for (int k = 0; k < out.frames; ++k) {
-    n0[k] += cp.w0 * buf[k];
-    n1[k] += cp.w1 * buf[k];
-    out.left[k] += cp.hi[0] * buf[k];
-    out.right[k] += cp.hi[1] * buf[k];
+    r0[k] += cp.w0 * buf[k];
+    r1[k] += cp.w1 * buf[k];
+    const float b = g * buf[k];
+    n0[k] += cp.w0 * b;
+    n1[k] += cp.w1 * b;
+    out.left[k] += cp.hi[0] * b;
+    out.right[k] += cp.hi[1] * b;
   }
   if (knocking) {
     const pm::Soundboard::Coupling& c = *kc;
     float* k0 = synth.node[c.n0];
     float* k1 = synth.node[c.n1];
+    const bool bridge = c.n0 < pm::kBoardNodes - 2;   // the damper's landing (the keybed isn't the bridge)
+    const float toRaw = float(1.0 / pm::tables::kOutGain);
     for (int k = 0; k < out.frames && knockAt < knockLen; ++k, ++knockAt) {
       if (knockAt < 0) continue;
       const float f = float(knockF0 * std::sin(3.141592653589793 * (knockAt + 0.5) / knockLen));
       k0[k] += c.w0 * f;
       k1[k] += c.w1 * f;
+      if (bridge) { synth.rawF[c.n0][k] += c.w0 * f * toRaw; synth.rawF[c.n1][k] += c.w1 * f * toRaw; }
       out.left[k] += c.hi[0] * f;
       out.right[k] += c.hi[1] * f;
     }

@@ -5,7 +5,7 @@ what comes next is [`PLAN.md`](PLAN.md). "KB" is instrument-research's
 [`docs/piano/piano_physical_modeling_kb.md`](https://github.com/10d6/instrument-research/blob/main/docs/piano/piano_physical_modeling_kb.md);
 "Iowa" is the University of Iowa MIS Steinway B it measures (KB §10).
 
-*Milestone 5, second part (December 2026): a felt layer on the hammer's core (below, "The hammer's felt layer"). First part: the strings' decay against the board (below, "Milestone 5: the sustain"). Milestone 4: each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
+*Milestone 6, first part (December 2026): the pedals (below, "Pedals and the free strings"). Milestone 5, second part: a felt layer on the hammer's core (below, "The hammer's felt layer"). First part: the strings' decay against the board (below, "Milestone 5: the sustain"). Milestone 4: each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
 
 ## Signal path
 
@@ -411,8 +411,10 @@ microphones colour single partials by ±8 dB), the recording less the path, weig
   partial 2 10 dB strong; the change of tone's RMS 2.60 → 4.65 dB in the fit, 3.59 → 3.87 dB through
   the synth's velocity curve (`check_tone.py`; C4–B4 3.39 → 4.84).
 - **Still open: the treble.** From C6 up partials 2–4 stay 10–14 dB too strong; the layer, resonating at
-  2.5–3 × f0 there, leaves them alone. The strike's own envelope at the top (contact longer than the
-  period) is the next place to look.
+  2.5–3 × f0 there, leaves them alone. Tried at milestone 6: a lossy layer (damping ratio 0.3–0.7 on
+  its spring, resonance 1–3 × f0) brightens every treble key it touches (a dashpot passes the core's
+  sharp push straight through), so it isn't in the model. Every hammer-side mechanism tried so far
+  leaves the treble too bright; what's left is outside the hammer as modelled.
 
 ## Knocks (`tools/fit_knock.py`)
 
@@ -441,6 +443,54 @@ Half-sine force pulses into the board, from momentum, nothing recorded:
 synthkit's `dsp::Reverb` (API.md §8b) after the radiation: **Room** (mix, default 0: the dry,
 close-miked piano the recordings are), **Space** (Room, Chamber, Hall, Cathedral, Plate) and
 **Decay**. In a multi with the shared room on, the piano plays into it instead.
+
+## Pedals and the free strings (`src/model/FreeStrings.h`, `tools/check_pedal.py`)
+
+**The strings no hammer struck.** With their dampers lifted they ring in sympathy, driven by the bridge
+(KB §5.3, §10.11). Every key's unison is in a bank run in the synth's global processing: its strings
+apart in tuning and inharmonicity as a struck unison's are (`kUnisonPattern`, `kBPattern`), every
+partial to 5 kHz (to n = 200: a treble note's partners are the bass's high partials), each string on
+its own to partial 12 and the unison as one above. The bridge's velocity at a key, v = G F (the
+conductance times every string's force there, the bank's own included), drives partial n exactly as
+the unison's strings drive each other, c_n / κ_n = 1 / (π n (1 + B n²)); nothing new is fitted. Keys
+with a voice are skipped (their strings are the voice's). Damped by each key's own damper × (1 −
+depth)², the half pedal included; the keys above F♯6 (no dampers) are always free.
+
+**Both ways.** The struck strings feel the bridge's motion from every other string too (the bank's
+return included, their own share out: their own coupling is PianoString's). The voices render a block
+before the global processing does, so they get it 32 samples late, each partial's drive turned forward
+by e^{iωD}: exact for what lies near a partial's frequency, which is all a mode responds to, and fixed
+in time so renders don't depend on the host's block size.
+
+**The pedal's own knock** (KB §10.15): a half-sine force (6 ms: 63–125 Hz) into the bridge along its
+length when the damper rail lifts and when it lands, its momenta calibrated to the KB's levels against
+the synth's own soft notes (press −10.5 dB, release −2.5 dB re their median peak; `check_pedal.py
+--knock`). Unfitted, the press then sets the free strings ringing and that fades at **14.9 dB/s** (KB:
+9–27, median 14); the release lands every damper and leaves nothing (≈ 60 dB/s).
+
+**Una corda** (CC67, the Soft button): the action shifted, the hammer misses one string of each two-
+and three-string unison; that string rings only by sympathy. 1.3 dB softer and a little duller at C4.
+
+**Against the VCSL Steinway B** (`check_pedal.py`: the key held and the pedal up, against the key let go
+into the pedal; both through `piano_partials.py`, partials to 16; the VCSL side from its own sets the
+same way):
+
+| Keys | aftersound lasts, pedal down / up: VCSL / synth | first 20 dB, down / up: VCSL / synth | two-stage share, up → down: VCSL / synth |
+|---|---|---|---|
+| A0–G♯2 | 0.99 / 1.44 | 0.77 / 1.00 | 0.72 → 0.72 / 0.60 → 0.67 |
+| A2–G♯3 | 0.98 / 1.03 | 0.91 / 1.05 | 0.87 → 0.94 / 0.62 → 0.69 |
+| A3–G♯5 | **1.41** / 1.07 | 1.04 / 0.97 | 0.71 → 0.93 / 0.56 → 0.50 |
+| A5–C8 | **1.62** / 0.91 | 1.06 / 0.99 | 0.47 → 0.77 / 0.73 → 0.67 |
+
+The octave partners ring clearly (a C4 into the pedal: C5's strings at −5 dB re the note's peak), but
+the middle's and treble's aftersound doesn't lengthen as VCSL's does, and the bass's lengthens where
+VCSL's doesn't. Neither every partial on separate strings nor partials to 5 kHz moved the middle or the
+treble: a struck partial meets few free partials within the coupling's ≈ 0.5 Hz, so most answer
+weakly. Open (PLAN.md).
+
+**The damper's residual**, looked for again: a released C4's partials 1–4 are gone by 0.6 s; with the
+pedal up the only free strings are above F♯6, far from its partials. Still open: the duplex segments
+(the unspeaking lengths beyond the bridge, KB §5.3) are the candidate left.
 
 ## Output
 
@@ -550,20 +600,25 @@ Against milestone 3 (48.3 / 46.4 %): better on 118 of 249 cases.
 - **`tools/fit_knock.py`**: the knock's level and exponent (it converges to within the keys' spread),
   and the release's knock against VCSL.
 - **`tools/fit_strike.py`**: the strike point from Iowa's missing partials (measured, not applied).
+- **`tools/check_pedal.py`**: the sustain pedal against the VCSL Steinway B's pedal-up and pedal-down
+  sets; `--knock` the pedal's own knock against KB §10.15 (above). Physics tests: a bridge force at A4
+  rings the free A4 and A3's partial 2, not B♭4; they decay once it stops; the dampers silence them.
 - **`tools/score.py`**: the perceptual score on every key (above).
 - **synthkit's checks** (`--check`), random playing (`stress.py`, keys up to F♯6), a sanitizer build,
   the browser against native (−69.3 dB), and spectrograms of the renders against the recordings.
 
 ## Speed
 
-One core, native (what the plugin runs): ≈ 20× realtime over the checks, 27× on `tests/demo.json`,
-**3.2–3.4× on a pedalled glissando over all 88 keys** (`tests/glissando-pedal.json`, the worst case),
-above the 2× target (PLAN.md §6); the board, smooth or resonant, and the knocks don't change it (the
-board's 39 modes and ten drive points are a few per cent of one key's strings). The strings' modes are
-laid out by component across partials (one array per component and coefficient), so each step is a
-loop over partials with no dependence between them, which the compiler vectorises; each partial's
-output goes to a scratch array summed in order, and the loop stops at the highest partial still
-sounding. Partials below ≈ −114 dBFS are culled, and an undamped string doesn't pay for the damper's
-factors (a compile-time variant of the step).
+One core, native (what the plugin runs): ≈ 16× realtime over the checks, **2.4× on a pedalled glissando
+over all 88 keys** (`tests/glissando-pedal.json`, the worst case for the voices), above the 2× target
+(PLAN.md §6); 6× on `tests/demo.json` and 6.2× on one note let go into the pedal (the free strings' worst
+case: 87 keys' ≈ 4 300 partials stepped every sample). Milestone 5 measured 3.0× on the glissando and
+23× on the demo: the free strings and the bridge's two-way drive. The free strings stop being computed
+once a damped key's are at rest; the next lever, if a target needs it, is stepping them at a lower rate
+(they stop at 5 kHz). The strings' modes are laid out by component across partials (one array per
+component and coefficient), so each step is a loop over partials with no dependence between them, which
+the compiler vectorises; each partial's output goes to a scratch array summed in order, and the loop
+stops at the highest partial still sounding. Partials below ≈ −114 dBFS are culled, and an undamped
+string doesn't pay for the damper's factors (a compile-time variant of the step).
 
 In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 3.0× on the demo.
