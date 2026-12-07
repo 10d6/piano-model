@@ -184,6 +184,37 @@ class Soundboard {
     return v;
   }
 
+  // The real part of the board's driving-point admittance (s/kg) at key's place on its bridge, at f
+  // (Hz), over its mean in the modal range: what each partial's bridge conductance is scaled by, so
+  // the strings feel the board's modes (milestone 5) and the fitted conductance stays their mean.
+  // Above fTop, the mean value: 1.
+  double conductanceRatio(const Coupling& c, double f) const {
+    if (f >= p_.fTop) return highRatio(f);
+    return conductance(c, f) / meanConductance(c);
+  }
+  // Above the modal range the bridge's admittance turns reactive (spring-like, KB §4.1: Wogram's
+  // phase near -90° above 1 kHz), so its real part falls: (f / fTop)^-gSlope (fitted, milestone 5).
+  double highRatio(double f) const { return f <= p_.fTop ? 1.0 : std::pow(f / p_.fTop, -gSlope_); }
+  void setConductanceSlope(double s) { gSlope_ = s; }
+  double conductance(const Coupling& c, double f) const {
+    const double w = 2 * kPiB * f;
+    double g = 0;
+    for (int m = 0; m < nModes_; ++m) {
+      const double psi = (c.w0 * drive_[c.n0][m] + c.w1 * drive_[c.n1][m]) * p_.mass * sr_;
+      const double wm = 2 * kPiB * freq_[m], d = 2 * sig_[m];   // d = w_m eta
+      const double a = wm * wm - w * w;
+      g += psi * psi / p_.mass * w * w * d / (a * a + w * w * d * d);
+    }
+    return g;
+  }
+  double meanConductance(const Coupling& c) const {
+    double g = 0;
+    const int G = 256;
+    for (int i = 0; i < G; ++i) g += conductance(c, 150 + (p_.fTop - 150) * (i + 0.5) / G);
+    return g / G;
+  }
+
+  double topHz() const { return p_.fTop; }
   int modes() const { return nModes_; }
   double modeFreq(int m) const { return freq_[m]; }
   double modeSigma(int m) const { return sig_[m]; }
@@ -213,6 +244,7 @@ class Soundboard {
   }
 
   double sr_ = 48000;
+  double gSlope_ = 0;
   BoardParams p_;
   int nModes_ = 0;
   double pr_[kBoardMaxModes] = {}, pi_[kBoardMaxModes] = {}, freq_[kBoardMaxModes] = {}, sig_[kBoardMaxModes] = {};

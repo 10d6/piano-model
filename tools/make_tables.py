@@ -213,6 +213,14 @@ def main(research, out):
         d = rng.standard_normal(n)
         d -= d.mean()
         pattern[i, :n] = d / np.sqrt(np.mean(d ** 2))
+    b_pattern = np.zeros((88, 3))                       # each string's inharmonicity re the key's: seeded (its own seed), zero mean, unit RMS
+    rng_b = np.random.default_rng(20261207)
+    for i, n in enumerate(strings):
+        if n == 1:
+            continue
+        d = rng_b.standard_normal(n)
+        d -= d.mean()
+        b_pattern[i, :n] = d / np.sqrt(np.mean(d ** 2))
     strike_pattern = np.zeros((88, 3))                  # each key's felt unevenness per unit: seeded, zero mean, unit RMS
     for i, n in enumerate(strings):
         if n == 1:
@@ -265,6 +273,10 @@ def main(research, out):
     h.append(f"// each key's unison offsets per cent of spread (seeded; zero mean, unit RMS)\ninline constexpr double kUnisonPattern[88][3] = {{{body}\n}};\n")
     body = ",".join(("\n    " if i % 4 == 0 else " ") + "{%.4f, %.4f, %.4f}" % tuple(p_) for i, p_ in enumerate(strike_pattern))
     h.append(f"// each key's felt unevenness per unit (seeded; zero mean, unit RMS): K_j = K / N (1 + kUneven x this)\ninline constexpr double kStrikePattern[88][3] = {{{body}\n}};\n")
+    body = ",".join(("\n    " if i % 4 == 0 else " ") + "{%.4f, %.4f, %.4f}" % tuple(p_) for i, p_ in enumerate(b_pattern))
+    h.append(f"// each string's inharmonicity offset per unit (seeded; zero mean, unit RMS): B_j = B (1 + kBSpread x this)\ninline constexpr double kBPattern[88][3] = {{{body}\n}};\n")
+    h.append(f"inline constexpr double kBridgeGSlope = {fit.get('g_slope', 0.0):.4f};   // the bridge's conductance above 1.1 kHz falls as (f / 1.1 kHz)^-this (reactive board, KB §4.1)\n")
+    h.append(f"inline constexpr double kBSpread = {fit.get('b_spread', 0.0):.4f};        // the unison's spread of inharmonicity (RMS fraction of B)\n")
     h.append(f"inline constexpr double kUneven = {fit.get('uneven', 0.0):.4f};         // felt unevenness (RMS fraction of K / N)\n")
     h.append(f"inline constexpr double kTilt = {fit.get('tilt', 0.0):.4f};           // the blow's horizontal share (sine of its tilt)\n")
     h.append(arr("kDamperRate", damp_rate, "%.4f", "the damper's added loss once landed (1/s on amplitude): VCSL Steinway B, its measured fall to E5, its law 9.9 (f0/100 Hz)^0.16 to F#6, 0 above"))
