@@ -82,6 +82,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 ./build/piano_model_render tests/chord.json --out x.wav
 ./build/piano_model_render --params
 python3 synthkit/tools/stress.py build/piano_model_render 300 --keys 21-90   # random playing: every note must stop (keys above F#6 have no dampers)
+python3 synthkit/tools/stress.py build/piano_model_render 50 --mode overlap --keys 21-90
 ./build/piano_model_physics                                     # the model's physics checks (CI)
 
 # the model's data (needs numpy, scipy, pandas and an instrument-research checkout beside this repo)
@@ -97,6 +98,7 @@ python3 -I tools/measure_path.py ../instrument-research build x.csv --dyn=pp,mf,
 python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2    # radiation filter and gain per key (the level stays milestone 3's: ref_db)
 python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's knock (Iowa's treble attacks); the release's against VCSL
 python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
+python3 -I tools/check_pedal.py ../instrument-research build     # the sustain pedal against VCSL's pedal-up/down sets (--knock [--write]: the pedal's knock)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
 python3 -I tools/score.py --compare tools/data/score_m5b.json x.json   # against the last milestone's score
 

@@ -8,6 +8,7 @@
 
 #include "../PianoTables.h"
 #include "../model/PianoString.h"
+#include "../model/FreeStrings.h"
 #include "../model/Radiation.h"
 #include "../model/Soundboard.h"
 
@@ -525,6 +526,44 @@ int main() {
       grows = grows && std::abs((s.componentFreq(n - 1, 0) - f) - want) < 1e-9 * f && s.componentFreq(n - 1, 2) == f;
     }
     CHECK(grows, "a string's inharmonicity offset detunes partial n by f_n (sqrt((1+B_j n^2)/(1+B n^2)) - 1): ∝ B n^2");
+  }
+
+  std::printf("Free strings (the pedal)\n");
+  {
+    static pm::FreeStrings fs;
+    static pm::FreeStrings::Key keys[pm::FreeStrings::kKeys];
+    const double sr = 48000;
+    fs.prepare(sr);
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
+      auto& K = keys[k];
+      K.f0 = 440.0 * std::pow(2.0, (k + 21 - 69) / 12.0); K.B = 0; K.b1 = 0.5; K.b3 = 0; K.Ms = 0.01; K.strings = 1;
+      K.damper = 20; K.n0 = K.n1 = 3; K.w0 = 1; K.w1 = 0;
+    }
+    fs.build(keys);
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) fs.setKey(k, false, 1.0);   // the pedal down
+    static float drive[32], zero[32], out[pm::FreeStrings::kKeys][32];
+    const float* nodeF[8];
+    for (int s_ = 0; s_ < 8; ++s_) nodeF[s_] = zero;
+    nodeF[3] = drive;
+    float* outp[pm::FreeStrings::kKeys];
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) outp[k] = out[k];
+    double G[8] = {3e-4, 3e-4, 3e-4, 3e-4, 3e-4, 3e-4, 3e-4, 3e-4};
+    long t = 0;
+    for (int b = 0; b < 1500; ++b) {   // 1 s of a 1 N force at A4 into the bridge
+      for (int i = 0; i < 32; ++i, ++t) drive[i] = float(std::sin(2 * 3.14159265358979 * 440 * t / sr));
+      fs.process(nodeF, G, 8, 32, outp);
+    }
+    const double a4 = fs.amplitude(69 - 21, 0), a3 = fs.amplitude(57 - 21, 1), bb4 = fs.amplitude(70 - 21, 0);
+    CHECK(a4 > 30 * bb4 && a3 > 30 * bb4,
+          "a bridge force at A4 rings A4 (%.1e m) and A3's partial 2 (%.1e m), not B♭4 (%.1e m)", a4, a3, bb4);
+    for (int i = 0; i < 32; ++i) drive[i] = 0;
+    for (int b = 0; b < 1500; ++b) fs.process(nodeF, G, 8, 32, outp);
+    CHECK(fs.amplitude(69 - 21, 0) < a4, "with the drive gone they decay (A4 %.1e -> %.1e m)", a4, fs.amplitude(69 - 21, 0));
+    for (int k = 0; k < pm::FreeStrings::kKeys; ++k) fs.setKey(k, false, 0.0);   // the pedal up: the dampers land
+    const double before = fs.amplitude(69 - 21, 0);
+    for (int b = 0; b < 1500; ++b) fs.process(nodeF, G, 8, 32, outp);
+    CHECK(fs.amplitude(69 - 21, 0) < before * 1e-4, "the dampers land and silence them (%.1e -> %.1e m in 1 s)", before,
+          fs.amplitude(69 - 21, 0));
   }
 
   std::printf(failures ? "FAILED: %d\n" : "OK\n", failures);

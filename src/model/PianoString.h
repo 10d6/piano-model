@@ -150,6 +150,12 @@ class PianoString {
       kvv_[n] = c * s.Gv * gr; kvh_[n] = c * s.Gvh * gr; khh_[n] = c * s.Gh * gr;
       const double kx = c * s.Xv, kxh = c * s.Xh;
       const double lift = s.promptTuned ? ns_ * kx : 0.0;   // rad/s
+      {
+        const double cOverK = ((n % 2) ? 1.0 : -1.0) / (kPi * k * stiff * stiff);   // c_n / kappa_n
+        const double ph = w_[n] * driveDelay_ * dt;
+        drr_[n] = -2 * dt * cOverK * std::cos(ph);
+        dri_[n] = -2 * dt * cOverK * std::sin(ph);
+      }
       xr1_[n] = (std::cos(ns_ * kx * dt) - 1) / ns_; xi1_[n] = -std::sin(ns_ * kx * dt) / ns_;
       xrh_[n] = (std::cos(ns_ * kx * h) - 1) / ns_;  xih_[n] = -std::sin(ns_ * kx * h) / ns_;
       yr1_[n] = (std::cos(ns_ * kxh * dt) - 1) / ns_; yi1_[n] = -std::sin(ns_ * kxh * dt) / ns_;
@@ -187,8 +193,9 @@ class PianoString {
     }
     double y[kMaxStrings];
     contactDisplacements(y);
-    eta_ = y[0];
-    for (int j = 1; j < ns_; ++j) eta_ = std::min(eta_, y[j]);   // touching the nearest string
+    eta_ = 1e30;
+    for (int j = 0; j < ns_; ++j)   // touching the nearest string it strikes (una corda: a string it misses)
+      if (Kj_[j] > 0 || j == ns_ - 1) eta_ = std::min(eta_, y[j]);
     ec_ = eta_;
     for (int j = 0; j < ns_; ++j) force_[j] = 0;
     reach_ = 1e-12;
@@ -211,12 +218,20 @@ class PianoString {
   }
   void setExtraLoss(double sigma) { setExtraLoss(sigma, sigma); }
 
+  // The delay (samples) of the bridge velocity process() is given; each partial's drive is turned
+  // forward by e^{i w D}, exact for what lies near the partial's own frequency (all a mode responds to).
+  void setDriveDelay(int samples) { driveDelay_ = samples; }
+
   // Advance n samples, adding gain x the output (N) into out.
-  void process(float* out, int n, double gain) {
+  // vExt (optional): the bridge's velocity at this key from every other string (m/s), D samples old
+  // (setDriveDelay): it drives each string's partials as the unison's strings drive each other
+  // (milestone 6: what the pedal's free strings give back).
+  void process(float* out, int n, double gain, const float* vExt = nullptr) {
     for (int i = 0; i < n; ++i) {
       double y;
       if (hammerOn_) y = stepStrike();
       else y = stepFree();
+      if (vExt && vExt[i] != 0) drive(vExt[i] / scale_);   // the state is stored over scale_
       scale_ *= extra_;
       out[i] += float(gain * scale_ * y);
     }
@@ -368,6 +383,18 @@ class PianoString {
     }
   }
 
+  void drive(double v) {
+    for (int j = 0; j < ns_; ++j) {
+      double* __restrict re = re_[2 * j];
+      double* __restrict im = im_[2 * j];
+      for (int n = 0; n < top_; ++n) {
+        const double on = on_[n] ? v : 0.0;
+        re[n] += drr_[n] * on;
+        im[n] += dri_[n] * on;
+      }
+    }
+  }
+
   // The output: the partials' terms summed in order.
   double sumOutput() const {
     double y = 0;
@@ -496,6 +523,8 @@ class PianoString {
   double xr1_[kMaxModes] = {}, xi1_[kMaxModes] = {}, xrh_[kMaxModes] = {}, xih_[kMaxModes] = {};   // exact reactive step:
   double yr1_[kMaxModes] = {}, yi1_[kMaxModes] = {}, yrh_[kMaxModes] = {}, yih_[kMaxModes] = {};   // (e^{-i N c X dt} - 1) / N
   bool on_[kMaxModes] = {};
+  double drr_[kMaxModes] = {}, dri_[kMaxModes] = {};   // the bridge's drive per partial (delay-turned)
+  int driveDelay_ = 0;
   double y_[kMaxModes] = {};       // each partial's output term this step
   // per component and partial
   double wc_[kMaxComps][kMaxModes] = {};
