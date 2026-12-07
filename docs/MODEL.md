@@ -23,8 +23,8 @@ key velocity ─► hammer speed ─► mass on a power-law felt ─► 1–3 st
                                               radiation (fitted high-pass and shelf) ─► room ─► out
 ```
 
-Not yet: pedal resonance and the damper's residual (milestone 5), phantom partials (6), the treble
-hammer's absolute brightness (below: *The board's path, and what it showed*).
+The strings' stretching adds a force at 2 f_n below C5 (phantom partials, milestone 7). Not yet: the
+damper's residual, the longitudinal mode's own resonance, the treble hammer's absolute brightness (below: *The board's path, and what it showed*).
 
 ## The strings (`src/model/PianoString.h`)
 
@@ -501,6 +501,43 @@ weakly. Open (PLAN.md).
 pedal up the only free strings are above F♯6, far from its partials. Still open: the duplex segments
 (the unspeaking lengths beyond the bridge, KB §5.3) are the candidate left.
 
+## Phantom partials: the string's stretching (milestone 7, `tools/check_phantoms.py`)
+
+A struck string lengthens as it bends, so its tension rises by (EA / 2L) ∫ y'² dx, which for the modes
+is EA π² / (4 L²) Σ n² q_n² (KB §2.5). The sum is quadratic in the motion, so it holds components at
+exactly 2 f_n (and f_m ± f_n): the bass's *phantom partials*, which sit beside the inharmonic partial
+2n rather than on it, and grow as the square of the amplitude (12 dB per 6 dB of blow). Its slow part
+(the bridge's steady load) is high-passed at 20 Hz; it doesn't radiate.
+
+The synth computes it per sample for every key below C5, over both polarisations and every string of
+the unison, inside the step that already loops over the partials, and adds its bridge force to the
+string's. EA is set by the first longitudinal mode at 15 × f0 (KB §2.5: 12.7–20; E1 14.6), so EA = 15²
+T; the speaking length is a nominal grand's (0.62 m at C4, foreshortened to 1.65 m at A0). The one
+free number is how much of the tension change reaches the bridge as a vertical force
+(`kPhantomBridge`), fitted by `tools/check_phantoms.py --write` so the phantoms' median level re
+partial 2n over pp/mf/ff matches Iowa's. It came out **1.7**: more than the whole change, so the
+plain stretching undershoots; the longitudinal mode's own resonance (which lifts the components near
+15 f0, not modelled yet) is the likely difference.
+
+The check renders Iowa's bass keys (those `piano_partials.py` counts phantoms on, below 220 Hz), adds
+white noise as far below each render's peak as the recording's floor is below its own, and runs the
+same analysis. Over all 35 keys:
+
+| dynamic | phantoms: Iowa / synth (median count) | level re partial 2n, dB: Iowa / synth |
+|---|---|---|
+| pp | 1.0 / 0.0 | −12.2 / −21.9 |
+| mf | 7.0 / 4.0 | −19.0 / −17.3 |
+| ff | 12.5 / 11.0 | −13.7 / −12.8 |
+
+Before: 0 / 1.5 / 2.5 phantoms, 35–49 dB down (on 18 keys). mf and ff now match in level; the count
+stays a little low (the count needs each line 10 dB clear of the local floor, so it's sensitive to
+the noise the render is given). **pp** is the open one: Iowa's quiet bass phantoms are as strong
+relative to their partials as its loud ones, which a quadratic stretching can't give (it is 12 dB
+weaker per 6 dB of blow). Iowa's bass pp recordings are also the score's outliers (their yardstick is
+10–40× the rest), so their lines may be partly the room's; not chased. The perceptual score is
+unchanged (49.7 % → 49.7 % as played over every key and dynamic, `tools/data/score_m7.json`), and the
+physics checks confirm the 2 f_1 line (40 dB above f_2 on a stiff test string) and the square law.
+
 ## Output
 
 Two microphones (left over the bass strings, right over the treble). The voices send their bridge
@@ -628,6 +665,9 @@ component and coefficient), so each step is a loop over partials with no depende
 the compiler vectorises; each partial's output goes to a scratch array summed in order, and the loop
 stops at the highest partial still sounding. Partials below ≈ −114 dBFS are culled, and an undamped
 string doesn't pay for the damper's factors (a compile-time variant of the step).
+
+Milestone 7's stretching (below C5) costs ≈ 5 % on the demo (≈ 9.0× → 8.5× on the machine of that
+session, which measured the milestone-6 build at 9×, not 10×); `--check` 12×, the glissando 2×.
 
 In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 1.5× on the demo (it
 uses the pedal; 1.0× with the free strings at the full rate).

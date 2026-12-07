@@ -340,6 +340,7 @@ inline constexpr double kOutGain = 3.50327;      // board velocity (m/s) at the 
 inline constexpr double kKnockMass = 0.03572;     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)
 inline constexpr double kPedalPress = 0.00765;   // kg m/s: the pedal's knock as the damper rail lifts (KB §10.15, tools/check_pedal.py)
 inline constexpr double kPedalRelease = 0.01920; // and as it lands
+inline constexpr double kPhantomBridge = 1.69676;  // the stretching's share reaching the bridge (down-bearing; tools/check_phantoms.py --write)
 inline constexpr double kKnockExp = 1.5360;       // its momentum goes as (hammer speed)^this (fitted)
 inline constexpr double kKnockTau = 0.00050;     // s: the strike's knock, a half-sine force pulse
 inline constexpr double kReleaseTau = 0.00230;   // s: the release's (softer: the key's felt rail, the damper's felt)

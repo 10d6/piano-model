@@ -306,6 +306,7 @@ def main(research, out):
     h.append(f"inline constexpr double kKnockMass = {kfit['mass']:.5f};     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)\n")
     h.append(f"inline constexpr double kPedalPress = {kfit.get('pedal_press', 0.02):.5f};   // kg m/s: the pedal's knock as the damper rail lifts (KB §10.15, tools/check_pedal.py)\n")
     h.append(f"inline constexpr double kPedalRelease = {kfit.get('pedal_release', 0.05):.5f}; // and as it lands\n")
+    h.append(f"inline constexpr double kPhantomBridge = {kfit.get('phantom_bridge', 0.03):.5f};  // the stretching's share reaching the bridge (down-bearing; tools/check_phantoms.py --write)\n")
     h.append(f"inline constexpr double kKnockExp = {kfit.get('exp', 1.0):.4f};       // its momentum goes as (hammer speed)^this (fitted)\n")
     h.append(f"inline constexpr double kKnockTau = {kfit['tau_ms'] * 1e-3:.5f};     // s: the strike's knock, a half-sine force pulse\n")
     h.append(f"inline constexpr double kReleaseTau = {kfit.get('release_tau_ms', 2.3) * 1e-3:.5f};   // s: the release's (softer: the key's felt rail, the damper's felt)\n")

@@ -5,5 +5,6 @@
  "release_tau_ms": 2.3,
  "note": "tools/fit_knock.py: Iowa C6 and up, the attack's band below 700 Hz against the partials; x(ff) 0.980 on 0.03645, slope -0.045",
  "pedal_press": 0.00765,
- "pedal_release": 0.0192
+ "pedal_release": 0.0192,
+ "phantom_bridge": 1.69676
 }

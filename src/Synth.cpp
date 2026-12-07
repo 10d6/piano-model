@@ -27,7 +27,16 @@ constexpr double kMinSpeed = 0.05;     // m/s
 constexpr double kHammerKeyRatio = 5;  // the hammer moves ≈ 5x faster than the key (KB §3.3)
 constexpr double kUndampedReturn = 0.02;  // s: an undamped key's return to its rail after key-up
 constexpr double kDamperMass = 0.025;  // kg: a damper head, its wire and lead (grands: ≈ 20-30 g)
-constexpr double kDamperSpeed = 0.31;  // m/s: it lands at a free fall's speed from 5 mm
+constexpr double kDamperSpeed = 0.31;
+constexpr double kLongitudinalRatio = 15;   // the first longitudinal mode over f0 (KB §2.5: 12.7-20; E1 14.6): EA = r^2 T
+constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the phantoms are the bass's, KB §10.7)
+// A nominal grand's speaking length (m): 0.62 at C4, x 2^(-0.95/12) a semitone up, the bass foreshortened
+// to 1.65 at A0 (its shape along the keyboard is what matters: the bridge's share is fitted)
+double speakingLength(int key) {
+  if (key >= 48) return 0.62 * std::pow(2.0, -(key - 60) * 0.95 / 12);
+  const double l48 = 0.62 * std::pow(2.0, 12 * 0.95 / 12);
+  return l48 + (1.65 - l48) * (48 - key) / 27.0;
+}  // m/s: it lands at a free fall's speed from 5 mm
 constexpr double kKeyReturnSpeed = 0.15;  // m/s: an undamped key back against its rail
 constexpr double kSilentLevel = 2e-5;  // output level (full scale = 1) below which a voice is done
 constexpr double kNominalMobility = 1.5e-3;   // s/kg: the board's mean (Soundboard.h), for a voice's level
@@ -344,6 +353,11 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
     sp.gRatio = gRatio;
+    // the stretching's tension on the bridge: beta r^2 pi^2 f0^2 m_s / L per sum of n^2 q^2 (per string)
+    sp.phantom = sp.f0 < kPhantomTopHz
+                     ? T::kPhantomBridge * kLongitudinalRatio * kLongitudinalRatio * 9.869604401089358 * sp.f0 * sp.f0 *
+                           (sp.Ms / sp.strings) / speakingLength(key)
+                     : 0.0;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);
