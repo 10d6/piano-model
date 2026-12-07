@@ -99,6 +99,9 @@ struct HammerParams {
   double a = 4000;         // m/s^2: felt force per unit hammer mass at kFeltD0
   double tilt = 0;         // sine of the blow's angle from the vertical (horizontal share)
   double uneven[kMaxStrings] = {0, 0, 0};   // each string's felt stiffness re K / N, as a fraction
+  double feltMass = 0;     // the felt layer's share of the head's mass (0: a rigid head, as fitted)
+  double feltHz = 0;       // Hz: the felt layer's resonance on its spring to the core (the underfelt):
+                           // a mechanical low-pass between the core's push and the string
   double loss = 0;         // s/m: the felt's own loss (Hunt-Crossley): F = K d^p (1 + loss d'), d' the
                            // compression's speed; it takes most from fast, short contacts (the treble)
 };
@@ -175,10 +178,18 @@ class PianoString {
     tilt_ = std::clamp(h.tilt, 0.0, 0.5);
     cosT_ = std::sqrt(1 - tilt_ * tilt_);
     vh_ = v;
+    vc_ = v;               // the core (two-mass head): moving with the felt, its spring relaxed
+    twoMass_ = h.feltMass > 0 && h.feltHz > 0;
+    if (twoMass_) {
+      mf_ = h.mass * std::clamp(h.feltMass, 0.01, 0.9);
+      mc_ = h.mass - mf_;
+      kc_ = mf_ * std::pow(2 * kPi * h.feltHz, 2);
+    }
     double y[kMaxStrings];
     contactDisplacements(y);
     eta_ = y[0];
     for (int j = 1; j < ns_; ++j) eta_ = std::min(eta_, y[j]);   // touching the nearest string
+    ec_ = eta_;
     for (int j = 0; j < ns_; ++j) force_[j] = 0;
     reach_ = 1e-12;
     inContact_ = false;
@@ -252,6 +263,11 @@ class PianoString {
   bool hammerActive() const { return hammerOn_; }
   const StrikeStats& stats() const { return stats_; }
   double hammerSpeed() const { return vh_; }
+  // The head's energy (J): kinetic, and with a felt layer its two masses' and the underfelt spring's.
+  double hammerEnergy() const {
+    if (!twoMass_) return 0.5 * hm_.mass * vh_ * vh_;
+    return 0.5 * mf_ * vh_ * vh_ + 0.5 * mc_ * vc_ * vc_ + 0.5 * kc_ * (ec_ - eta_) * (ec_ - eta_);
+  }
 
   // The strings' vibrational energy (J): each component's modal mass m_s / 2 times w^2 |z|^2 / 2.
   double energy() const {
@@ -401,6 +417,7 @@ class PianoString {
           for (int j = 0; j < ns_; ++j)
             vs[j] -= phi_[n] * (cosT_ * wc_[2 * j][n] * im_[2 * j][n] + tilt_ * wc_[2 * j + 1][n] * im_[2 * j + 1][n]);
       eta_ += vh_ * h;
+      if (twoMass_) ec_ += vc_ * h;
       bool any = false;
       double ftot = 0, gapMin = 1e30;
       for (int j = 0; j < ns_; ++j) {
@@ -419,9 +436,10 @@ class PianoString {
       inContact_ = any;
       kickAll(0.5 * h, kick);
       hammerTime_ += h;
-      if ((!any && vh_ < 0 && gapMin > 3 * reach_ && stats_.contacts > 0) || hammerTime_ > 0.03) {
+      const double vOut = twoMass_ ? (mf_ * vh_ + mc_ * vc_) / hm_.mass : vh_;   // the head's centre of mass
+      if ((!any && vOut < 0 && gapMin > 3 * reach_ && stats_.contacts > 0) || hammerTime_ > 0.03) {
         hammerOn_ = false;
-        stats_.exitSpeed = vh_;
+        stats_.exitSpeed = vOut;
         // the rest of this audio sample at the sub-step rate keeps the time exact
         for (int r = st + 1; r < sub_; ++r) {
           stepSub(h);
@@ -436,6 +454,11 @@ class PianoString {
   void kickAll(double hk, double kick) {
     double ftot = 0;
     for (int j = 0; j < ns_; ++j) ftot += force_[j];
+    if (twoMass_) {   // the core pushes the felt layer through its spring, the strings push back on the felt
+      const double fk = kc_ * (ec_ - eta_);
+      vh_ += hk * (fk - ftot) / mf_;
+      vc_ -= hk * fk / mc_;
+    }
     if (ftot == 0) return;
     for (int j = 0; j < ns_; ++j) {
       if (force_[j] == 0) continue;                             // u += ..., z = q - i u
@@ -445,7 +468,7 @@ class PianoString {
         if (tilt_ != 0) im_[2 * j + 1][n] -= fh * phi_[n] / wc_[2 * j + 1][n];
       }
     }
-    vh_ -= hk * ftot / hm_.mass;
+    if (!twoMass_) vh_ -= hk * ftot / hm_.mass;
   }
 
   // Skip partials that have decayed below the floor (checked once per block, after the strike), and
@@ -485,6 +508,8 @@ class PianoString {
   // hammer
   bool hammerOn_ = false, inContact_ = false;
   double Kj_[kMaxStrings] = {}, vh_ = 0, eta_ = 0, reach_ = 1e-12, hammerTime_ = 0;
+  bool twoMass_ = false;
+  double ec_ = 0, vc_ = 0, mf_ = 0, mc_ = 0, kc_ = 0;   // the core of a two-mass head (eta_, vh_: its felt)
   double tilt_ = 0, cosT_ = 1;
   double force_[kMaxStrings] = {};
   StrikeStats stats_;

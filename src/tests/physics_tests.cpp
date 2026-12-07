@@ -162,6 +162,30 @@ int main() {
     CHECK(err < 1e-3, "energy: in %.4f = string %.4f + hammer %.4f (error %.1e)", eIn, eStr, eOut, err);
   }
 
+  // 9b. a head with a felt layer (a mass on its underfelt spring): energy still goes only into the
+  //     string and the head (its two masses and the spring), and the contact lengthens
+  {
+    const double r = 0.3, v = 3.0;
+    s.prepare(768000, 768000);
+    pm::StringParams sp; sp.f0 = f0; sp.B = B; sp.x0 = x; sp.Ms = 1.0 / r; sp.b1 = 0; sp.b3 = 0; sp.floor = 0;
+    double contact[2];
+    for (int layer = 0; layer < 2; ++layer) {
+      s.clear(); s.setup(sp);
+      pm::HammerParams h; h.mass = 1; h.a = 4000; h.p = 2.6;
+      if (layer) { h.feltMass = 0.3; h.feltHz = 3 * f0; }
+      s.strike(h, v);
+      float buf[64];
+      for (int i = 0; i < 4000 && s.hammerActive(); ++i) { for (float& b_ : buf) b_ = 0; s.process(buf, 64, 0); }
+      contact[layer] = s.stats().contactSec;
+      if (layer) {
+        const double eIn = 0.5 * v * v, err = std::abs(s.energy() + s.hammerEnergy() - eIn) / eIn;
+        CHECK(err < 1e-3, "felt layer: energy in %.4f = string %.4f + head %.4f (error %.1e)", eIn, s.energy(),
+              s.hammerEnergy(), err);
+      }
+    }
+    CHECK(contact[1] > contact[0], "felt layer: the contact lengthens (%.2f -> %.2f ms)", contact[0] * 1e3, contact[1] * 1e3);
+  }
+
   // 10. free decay: each mode decays at sigma = b1 + b3 w^2, and an added loss (the damper) adds
   //     the same rate to every mode without moving any frequency
   {

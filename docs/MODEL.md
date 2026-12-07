@@ -5,7 +5,7 @@ what comes next is [`PLAN.md`](PLAN.md). "KB" is instrument-research's
 [`docs/piano/piano_physical_modeling_kb.md`](https://github.com/10d6/instrument-research/blob/main/docs/piano/piano_physical_modeling_kb.md);
 "Iowa" is the University of Iowa MIS Steinway B it measures (KB §10).
 
-*Milestone 5, first part (December 2026): the strings' decay against the board (below, "Milestone 5: the sustain"). Milestone 4: each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
+*Milestone 5, second part (December 2026): a felt layer on the hammer's core (below, "The hammer's felt layer"). First part: the strings' decay against the board (below, "Milestone 5: the sustain"). Milestone 4: each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
 
 ## Signal path
 
@@ -379,25 +379,40 @@ filter can take out:
   darkens short treble contacts; fitted together with this path and the strike point, it is the
   next step (PLAN.md).
 
-### The treble's brightness (milestone 5)
+### The treble's brightness and the hammer's felt layer (milestone 5)
 
 The path measured at milestone 4 makes the hammer's **absolute** spectrum measurable: the hammer fit
-only pins the change of tone with dynamics. `tools/fit_hammer.py --absolute=W` adds it (ff, every
-Iowa key, partials to 16, the recording less the path). What it shows:
+only pinned the change of tone with dynamics. `tools/fit_hammer.py --absolute=W` adds it: at ff, every
+Iowa key, partials 2–4 against the fundamental (the envelope; further up each piano's own board and
+microphones colour single partials by ±8 dB), the recording less the path, weight W.
 
 - **It's the piano, not Iowa's microphones**: the fundamental over partial 3 at ff is +12 to +16 dB at
   C4–G♯4, +20 to +28 at A4–G♯5, +25 to +37 at C♯6–G♯6 and +45 to +54 above, on Iowa and on VCSL's
-  Steinway B, Kawai and Knight alike; the synth gives +0.7 / +13.6 / +21.2 / +32.1.
-- **In the middle it's the fundamental**: partials 2–9 within ≈ 2 dB, the fundamental 8–11 dB weak.
-  From C6 up, partials 2–8 are 12–22 dB too strong.
+  Steinway B, Kawai and Knight alike; the rigid hammer gave +0.7 / +13.6 / +21.2 / +32.1. Partials 2–4
+  against the fundamental, median per register (recording less synth): −3, −3, −8, −11, −11 dB from the
+  bass up: too bright from C4.
 - **The point-mass, power-law hammer can't make it.** The felt's own loss (Hunt–Crossley,
-  `HammerParams::loss`, kept at 0) brightens the treble at ff rather than darkening it; Stulov's
-  hereditary felt is stiffer for fast compressions, which brightens too; over felt stiffness × 0.25–2
-  and mass ratio × 0.5–4 a treble key darkens by 6–10 dB at most, not 15. The absolute fit (weight 0.5,
-  with the measured strike points) set the top octave's level right (−4.6 → +1.2 dB on every third
-  key) but cost C5–B6 10 points (52.7 → 63.3 %), so it isn't applied.
-- Next: what the model lacks there. Candidates: the hammer's own structure (a felt layer with mass on
-  its core, the shank's flex: KB §3.1–3.2) and the fundamental's coupling to the board.
+  `HammerParams::loss`, kept at 0) brightens the treble at ff; Stulov's hereditary felt is stiffer for
+  fast compressions, which brightens too; over felt stiffness × 0.25–2 and mass ratio × 0.5–4 a key
+  darkens by 6–10 dB at most; fitted to the envelope with the change of tone, its curves (and a free
+  "voicing" offset per octave, `--voicing`) traded one register's error for another's, or made the
+  mass ratio jump × 3.2 at A4.
+- **What it lacked: the felt's own mass.** A head is a wooden core under a thick felt layer (about a
+  third of the head), on an underfelt: the layer is a mass on a spring, a mechanical low-pass between
+  the core's push and the string. `HammerParams::feltMass, feltHz` (0: the rigid head, bit for bit as
+  before); energy goes only into the string and the head's two masses and spring (2 × 10⁻⁸). On C4
+  and E4 a layer of 0.2–0.35 resonating near 800 Hz darkens partials 2–4 by 7.5–9.5 dB and lengthens
+  the contact to 1.5–1.9 ms, near Askenfelt's measured ≈ 2 ms (KB §3.3; the KB's shorter contacts are
+  themselves a point-hammer fit's).
+- **Fitted** (`--felt --absolute=1`, with the hammer's own curves; `tools/data/hammer_fit.json`): the
+  layer is **0.31** of the head; its resonance by anchor 21: 18 kHz, 33: 20 kHz, 45: 16 kHz, 57: 657 Hz, 69: 1.3 kHz, 81: 3.2 kHz, 93: 5 kHz, 108: 6.9 kHz. The bass's stays far above
+  its partials (a stiff underfelt: rigid), the middle's sits at 2–3 × its fundamental. The envelope:
+  C4–B4 now within ≈ 3 dB (−4 / +1 / −3 for partials 2 / 3 / 4), C5–G♯5 partials 3–4 right but
+  partial 2 10 dB strong; the change of tone's RMS 2.60 → 4.65 dB in the fit, 3.59 → 3.87 dB through
+  the synth's velocity curve (`check_tone.py`; C4–B4 3.39 → 4.84).
+- **Still open: the treble.** From C6 up partials 2–4 stay 10–14 dB too strong; the layer, resonating at
+  2.5–3 × f0 there, leaves them alone. The strike's own envelope at the top (contact longer than the
+  period) is the next place to look.
 
 ## Knocks (`tools/fit_knock.py`)
 
@@ -450,6 +465,12 @@ Two scores: **as played** (the balance across keys and dynamics counts) and **le
 synth at each recording's own early level: timbre and decay only). The yardstick is the recording
 against itself one dynamic away, level-matched: how different two takes of the same piano sound.
 Iowa's dynamics are ≈ 10 dB apart, so unmatched that step would mostly measure the level.
+
+**Milestone 5's second part, the felt layer** (`tools/data/score_m5b.json`, the baseline for
+`--compare`), against the first part: 50.2 → **49.7 %** as played, 49.3 → **48.2 %** level-matched,
+better on 128 of 249. The middle's attack is no longer loud in its mid band (C3–B4: +12 → +2 %,
+"tinny"); C5–B6 gains 3 points (57.3 → 54.4 % level-matched); the bass and C3–B4 lose ≈ 1 (40.4,
+42.4 %), the change of tone with dynamics' cost.
 
 **Milestone 5's first part** (`tools/data/score_m5.json`) against milestone 4: 47.6 → **50.2 %** as
 played, 45.8 → **49.3 %** level-matched, better on 81 of 249. The sustain's missing energy is back

@@ -46,6 +46,7 @@ def strike_lib(build):
     arr = np.ctypeslib.ndpointer(np.float64, flags="C_CONTIGUOUS")
     lib.pm_strike.argtypes = [D] * 9 + [ctypes.c_int, arr, arr]
     lib.pm_strike.restype = ctypes.c_int
+    lib.pm_set_felt_layer.argtypes = [D, D]
     return lib
 
 
@@ -58,6 +59,7 @@ class Model:
     def strike(self, k, r, a, p, v):
         nmax = int(k["n"].max())
         amp, st = np.zeros(nmax), np.zeros(4)
+        self.lib.pm_set_felt_layer(*(_FELT if FELT else (0.0, 0.0)))
         self.lib.pm_strike(k["f0"], k["B"], strike_point(k["midi"]), r, a, p, v, FS, 16000.0, nmax, amp, st)
         return 20 * np.log10(amp[k["n"] - 1] + 1e-30), st[0]
 
@@ -66,6 +68,17 @@ class Model:
         p = g[0] + g[1] * t
         la = g[2] + g[3] * t + g[4] * t * t
         lr = lrp + g[5] + g[6] * t
+        global _FELT
+        if FELT:
+            tv = (np.array(VOICE) - 60) / 24.0
+            fm = 0.05 + 0.55 / (1 + np.exp(-g[7]))
+            _FELT = (float(fm), float(np.exp(np.interp(t, tv, g[8:8 + len(VOICE)]))))
+            return p, la, lr
+        if len(g) > 7:   # the voicing: smooth offsets per octave on the felt's stiffness and the mass ratio
+            tv = (np.array(VOICE) - 60) / 24.0
+            na = len(VOICE)
+            la = la + np.interp(t, tv, g[7:7 + na])
+            lr = lr + np.interp(t, tv, g[7 + na:7 + 2 * na])
         return p, la, lr
 
     def abs_resid(self, j, g):
@@ -74,7 +87,8 @@ class Model:
         p, la, lr = self.curves(g, t, np.log(self.hf.start_ratio(k["midi"], k["f0"])))
         S = self.strike(k, np.exp(lr), np.exp(la), p, V_REF)[0]
         A = k["L"] - S
-        A = A - A.mean()
+        A = A - A[0]          # against the fundamental (the keys' lists start at n = 1)
+        A = A[1:]
         return ABS_W * np.where(np.isfinite(A), A, 100.0)
 
     def key_resid(self, i, g, lv, dyn_idx=None):
@@ -88,8 +102,17 @@ class Model:
 
 
 LINEAR = False
+VOICE = [21, 33, 45, 57, 69, 81, 93, 108]   # anchors of the voicing (--voicing): offsets on log a, log r
+VOICE_SMOOTH = 3.0 # weight on their second differences, and a third of it pulling them to 0
+FLEX = False
+FELT = False       # --felt: the head's felt layer (a mass on a spring to the core), fitted: its share of the
+                   # mass, and its resonance at the VOICE anchors (milestone 5)
+FELT_SMOOTH = 3.0
+NFEV = 60          # --nfev=N
+_FELT = (0.0, 0.0) # the layer for the next strike: set by curves() (each strike follows its curves call)
 ABS_W = 0.0        # weight of the absolute spectral shape at ff (--absolute=W): milestone 5
-ABS_N = 16         # partials per key in it
+ABS_N = 4          # partials per key in it: the envelope (2-4 against the fundamental), not the
+                   # partial-to-partial colouring of the board and microphones (±8 dB) further up
 
 
 def absolute_keys(research, path_fit):
@@ -109,7 +132,7 @@ def absolute_keys(research, path_fit):
     parts = parts[(parts.dyn == "ff") & (parts.n <= ABS_N) & (parts.snr_db > 10)]
     out = []
     for m, g in parts.groupby("midi"):
-        if len(g) < 3:
+        if len(g) < 3 or not (g.n == 1).any():
             continue
         g = g.sort_values("n")
         i = m - 21
@@ -139,35 +162,47 @@ def fit(model, g0, nd, dyn_idx=None):
     sizes = [len(k["n"]) * nd for k in model.keys]
     off = np.r_[0, np.cumsum(sizes)]
 
+    NG = len(g0)
+
     def unpack(x):
-        return x[:7], x[7:].reshape(K, nd - 1)
+        return x[:NG], x[NG:].reshape(K, nd - 1)
 
     absk = getattr(model, "abs_keys", []) if ABS_W > 0 else []
-    nabs = sum(len(k["n"]) for k in absk)
+    nabs = sum(len(k["n"]) - 1 for k in absk)
 
     def resid(x):
         g, lv = unpack(x)
         r = [model.key_resid(i, g, np.r_[lv[i], np.log(V_REF)], dyn_idx) for i in range(K)]
         r += [model.abs_resid(j, g) for j in range(len(absk))]
+        if FELT:
+            v = g[8:8 + len(VOICE)]
+            r += [FELT_SMOOTH * (v[:-2] - 2 * v[1:-1] + v[2:])]
+        elif NG > 7:
+            na = len(VOICE)
+            for v in (g[7:7 + na], g[7 + na:7 + 2 * na]):
+                r += [VOICE_SMOOTH * (v[:-2] - 2 * v[1:-1] + v[2:]), VOICE_SMOOTH / 3 * v]
         return np.concatenate(r)
 
-    sp = lil_matrix((off[-1] + nabs, 7 + K * (nd - 1)), dtype=int)
+    npen = (len(VOICE) - 2) if FELT else (2 * (2 * len(VOICE) - 2) if NG > 7 else 0)
+    sp = lil_matrix((off[-1] + nabs + npen, NG + K * (nd - 1)), dtype=int)
     for i in range(K):
-        sp[off[i]:off[i + 1], :7] = 1
-        sp[off[i]:off[i + 1], 7 + i * (nd - 1): 7 + (i + 1) * (nd - 1)] = 1
-    sp[off[-1]:, :7] = 1
+        sp[off[i]:off[i + 1], :NG] = 1
+        sp[off[i]:off[i + 1], NG + i * (nd - 1): NG + (i + 1) * (nd - 1)] = 1
+    sp[off[-1]:, :NG] = 1
     # starting speeds from the two lowest partials' level against the loudest dynamic
     lv0 = []
     for k in model.keys:
         L = k["L"] if dyn_idx is None else k["L"][dyn_idx]
         lv0.append(np.log(V_REF) + (L[:-1, :2] - L[-1, :2]).mean(1) / 20 * np.log(10))
     x0 = np.r_[g0, np.concatenate(lv0)]
-    lo = np.r_[[1.0, -2, 0, -10, -10, -6, -6], [np.log(0.02)] * (K * (nd - 1))]
-    hi = np.r_[[6.0, 2, 14, 10, 10, 6, 6], [np.log(V_REF * 1.5)] * (K * (nd - 1))]
+    glo = [-4.0] + [np.log(150.0)] * len(VOICE) if FELT else [-3.0] * (NG - 7)
+    ghi = [4.0] + [np.log(20000.0)] * len(VOICE) if FELT else [3.0] * (NG - 7)
+    lo = np.r_[[1.0, -2, 0, -10, -10, -6, -6], glo, [np.log(0.02)] * (K * (nd - 1))]
+    hi = np.r_[[6.0, 2, 14, 10, 10, 6, 6], ghi, [np.log(V_REF * 1.5)] * (K * (nd - 1))]
     if LINEAR:
         x0[4], lo[4], hi[4] = 0.0, -1e-9, 1e-9
     x0 = np.clip(x0, lo + 1e-6, hi - 1e-6) if not LINEAR else np.r_[np.clip(x0[:4], lo[:4] + 1e-6, hi[:4] - 1e-6), 0.0, np.clip(x0[5:], lo[5:] + 1e-6, hi[5:] - 1e-6)]
-    s = least_squares(resid, x0, bounds=(lo, hi), jac_sparsity=sp, diff_step=0.01, max_nfev=60, x_scale="jac")
+    s = least_squares(resid, x0, bounds=(lo, hi), jac_sparsity=sp, diff_step=0.01, max_nfev=NFEV, x_scale="jac")
     g, lv = unpack(s.x)
     return g, lv, s
 
@@ -203,7 +238,18 @@ def main(research, build, out):
     nd = 3
     print(f"{len(keys)} keys, {sum(len(k['n']) for k in keys)} partials x {nd} dynamics")
 
-    starts = coarse_start(model, nd)
+    start_from = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--start=")), None)
+    if start_from:   # a previous fit's coefficients (skips the coarse grid)
+        c0 = json.load(open(start_from))["coefficients"]
+        starts = [np.array([c0[k_] for k_ in ["p0", "p1", "a0", "a1", "a2", "r0", "r1"]])]
+    else:
+        starts = coarse_start(model, nd)
+    if FLEX:
+        starts = [np.r_[g0_, np.zeros(2 * len(VOICE))] for g0_ in starts]
+    if FELT:   # a quarter of the head, resonating at 3 x each anchor's fundamental
+        f0a = 440.0 * 2 ** ((np.array(VOICE) - 69) / 12)
+        hz0 = np.where(np.array(VOICE) < 50, 15000.0, 3 * f0a)   # the bass rigid to start with: a stiff underfelt
+        starts = [np.r_[g0_, np.log((0.25 - 0.05) / (0.6 - 0.25)), np.log(hz0)] for g0_ in starts]
     fits = []
     for g0 in starts:
         g, lv, s = fit(model, g0, nd)
@@ -266,7 +312,11 @@ def main(research, build, out):
                           r=float(np.exp(lr)), contact_ms=[round(x, 3) for x in tc]))
 
     res = dict(model="p = p0 + p1 t; log a = a0 + a1 t + a2 t^2; log r = log r_prior + r0 + r1 t; t = (midi - 60) / 24",
-               coefficients=dict(zip(["p0", "p1", "a0", "a1", "a2", "r0", "r1"], [float(x) for x in g])),
+               coefficients=dict(zip(["p0", "p1", "a0", "a1", "a2", "r0", "r1"], [float(x) for x in g[:7]])),
+               voicing=(dict(anchors=VOICE, log_a=[float(x) for x in g[7:7 + len(VOICE)]],
+                             log_r=[float(x) for x in g[7 + len(VOICE):]]) if (len(g) > 7 and not FELT) else None),
+               felt=(dict(anchors=VOICE, mass=float(0.05 + 0.55 / (1 + np.exp(-g[7]))),
+                          hz=[float(np.exp(x)) for x in g[8:8 + len(VOICE)]]) if FELT else None),
                x0=("per key, tools/data/strike_fit.json" if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "strike_fit.json")) else X0), v_ref=V_REF, speed_ratio_pp=float(np.median(df.v_pp) / V_REF),
                speed_ratio_mf=float(np.median(df.v_mf) / V_REF),
                rms=float(np.sqrt(np.mean(df.rms ** 2))),
@@ -299,6 +349,9 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     LINEAR = "--linear" in sys.argv
     ABS_W = next((float(a.split("=")[1]) for a in sys.argv if a.startswith("--absolute=")), 0.0)
+    FLEX = "--voicing" in sys.argv
+    FELT = "--felt" in sys.argv
+    NFEV = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--nfev=")), 60)
     if len(args) != 3:
         sys.exit(__doc__)
     main(*args)

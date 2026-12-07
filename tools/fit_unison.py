@@ -68,7 +68,7 @@ def table(src, name):
 def load_tables():
     src = open(os.path.join(HERE, "..", "src", "PianoTables.h")).read()
     names = ["kStretchCents", "kB", "kB1", "kB3", "kBridgeG", "kStrings", "kFeltP", "kFeltA", "kHammerMass",
-             "kStringMass", "kUnisonPattern", "kStrikePattern", "kBPattern", "kStrikePoint"]
+             "kStringMass", "kUnisonPattern", "kStrikePattern", "kBPattern", "kStrikePoint", "kFeltLayerHz"]
     return {n: table(src, n) for n in names}
 
 
@@ -89,6 +89,8 @@ class Fitter:
     def __init__(self, research, build):
         import pandas as pd
         self.T = load_tables()
+        src = open(os.path.join(HERE, "..", "src", "PianoTables.h")).read()
+        self.felt_mass = float(re.search(r"kFeltLayerMass = ([0-9.e-]+);", src).group(1))
         self.hinge, self.beat = hinge_mod(research)
         lib = ctypes.CDLL(os.path.join(build, "libpiano_model_strike.so"))
         P = np.ctypeslib.ndpointer(np.float64, flags="C_CONTIGUOUS")
@@ -122,7 +124,8 @@ class Fitter:
                       det[0], det[1], det[2], Gv * xh, Gv, Gv * gh, Gv * rho * np.sqrt(gh), 16000.0, Gv * xr,
                       bdev[0], bdev[1], bdev[2], float(m), float(x[14])])
         u = unev * T["kStrikePattern"][i]
-        h = np.array([T["kHammerMass"][i], T["kFeltP"][i], T["kFeltA"][i], V_FF, tilt, u[0], u[1], u[2]])
+        h = np.array([T["kHammerMass"][i], T["kFeltP"][i], T["kFeltA"][i], V_FF, tilt, u[0], u[1], u[2],
+                      self.felt_mass, T["kFeltLayerHz"][i]])
         return k, h
 
     def measure(self, key, x):

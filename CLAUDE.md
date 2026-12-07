@@ -85,9 +85,9 @@ python3 synthkit/tools/stress.py build/piano_model_render 300 --keys 21-90   # r
 ./build/piano_model_physics                                     # the model's physics checks (CI)
 
 # the model's data (needs numpy, scipy, pandas and an instrument-research checkout beside this repo)
-python3 -I tools/fit_hammer.py ../instrument-research build tools/data/hammer_fit.json            # ~1 min
+python3 -I tools/fit_hammer.py ../instrument-research build x.json   # the rigid hammer alone (~1 min); the synth's is the --felt fit below
 python3 -I tools/fit_hammer.py --linear ../instrument-research build tools/data/hammer_fit_linear.json
-python3 -I tools/fit_hammer.py --absolute=0.5 ../instrument-research build x.json   # + the absolute spectrum against the measured path
+python3 -I tools/fit_hammer.py --absolute=1 --felt --nfev=300 --start=tools/data/hammer_fit.json ../instrument-research build tools/data/hammer_fit.json   # the hammer with its felt layer, against the absolute envelope too
 python3 -I tools/make_tables.py ../instrument-research          # → src/PianoTables.h (checked in)
 python3 -I tools/check_tone.py ../instrument-research build     # pp → ff change of tone against Iowa
 python3 -I tools/fit_unison.py ../instrument-research build      # unison spread, polarisations, bridge (~30 min; --report to just score)
@@ -98,7 +98,7 @@ python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2    # ra
 python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's knock (Iowa's treble attacks); the release's against VCSL
 python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
-python3 -I tools/score.py --compare tools/data/score_m5.json x.json   # against the last milestone's score
+python3 -I tools/score.py --compare tools/data/score_m5b.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

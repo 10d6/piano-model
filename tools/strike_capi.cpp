@@ -8,11 +8,14 @@
 #include "../src/model/PianoString.h"
 
 static double g_loss = 0;   // the felt's loss (s/m) for pm_strike and pm_note_env
+static double g_feltMass = 0, g_feltHz = 0;   // the felt layer (HammerParams), likewise
 
 extern "C" {
 
 // Set the felt's loss (HammerParams::loss, s/m) the following strikes use.
 void pm_set_hammer_loss(double loss) { g_loss = loss; }
+// Set the felt layer (HammerParams::feltMass, feltHz) the following strikes use (0: a rigid head).
+void pm_set_felt_layer(double mass, double hz) { g_feltMass = mass; g_feltHz = hz; }
 
 // Strike a string at rest and integrate until the hammer has left. Writes the first nOut modes'
 // displacement amplitudes (m, per unit hammer mass scaling) to amp, and to stats: contact time (s),
@@ -27,7 +30,7 @@ int pm_strike(double f0, double B, double x, double r, double a, double p, doubl
   s.clear();
   s.setup(sp);
   pm::HammerParams h;
-  h.mass = 1.0; h.p = p; h.a = a; h.loss = g_loss;
+  h.mass = 1.0; h.p = p; h.a = a; h.loss = g_loss; h.feltMass = g_feltMass; h.feltHz = g_feltHz;
   s.strike(h, v);
   float sink[64];
   const int maxSamples = int(0.031 * fs) + 1;
@@ -52,7 +55,7 @@ extern "C" {
 // k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, Xh, Gv, Gh, Gvh, fMax, Xv, bDev0, bDev1, bDev2,
 //    midi (> 0: each partial's bridge conductance follows the board's Re Y at the key, as the synth's),
 //    the conductance's slope above the modal range
-// h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2.
+// h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2, felt layer's mass share, its resonance (Hz).
 // d (may be null): damper landing time (s; <= 0: none), its rate on the vertical and on the horizontal
 // polarisation.  Returns frames written.
 int pm_note_env(const double* k, const double* h, double sr, double seconds, double hop, int nPart,
@@ -83,7 +86,7 @@ int pm_note_env(const double* k, const double* h, double sr, double seconds, dou
   pm::HammerParams hp;
   hp.mass = h[0]; hp.p = h[1]; hp.a = h[2]; hp.tilt = h[4];
   hp.uneven[0] = h[5]; hp.uneven[1] = h[6]; hp.uneven[2] = h[7];
-  hp.loss = g_loss;
+  hp.loss = g_loss; hp.feltMass = h[8]; hp.feltHz = h[9];
   s.strike(hp, h[3]);
   const int step = std::max(1, int(hop * sr + 0.5));
   const int frames = int(seconds / hop);
