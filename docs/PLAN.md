@@ -190,9 +190,9 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
-- **Measured at milestone 6**: 2.4× on the pedalled glissando, 6× on the demo, 6.2× on one note let go
-  into the pedal (the free strings' worst case). Still above the target; stepping the free strings at
-  a lower rate is the lever if a later milestone needs it.
+- **Measured at milestone 6**: 2.5× on the pedalled glissando, 10× on the demo, 12.5× on one note let go
+  into the pedal (the free strings' worst case, stepped at a quarter rate, the bridge solved implicitly;
+  at the full rate 6.2×). Browser demo 1.5× (1.0× at the full rate).
 - **Measured at milestone 4**: the board, smooth or resonant, the radiation, the knocks and the
   room cost a few per cent: 3.2–3.4× on the pedalled glissando, 27× on the demo, ≈ 20× over the
   checks.
