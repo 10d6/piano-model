@@ -99,7 +99,7 @@ struct PianoModel : Synth {
   long block = 0;
   // the bridge's velocity at each key from every other string, kRing samples of it: the struck strings
   // are driven by it kDriveDelay samples late (each partial's drive turned forward to match)
-  static constexpr int kRing = 64, kDriveDelay = kControlBlock;
+  static constexpr int kRing = 64, kDriveDelay = kControlBlock + pm::FreeStrings::kDecimate;   // + a bank step: its share is done by then
   float vRing[pm::FreeStrings::kKeys][kRing] = {};
   float keyRaw[pm::FreeStrings::kKeys][kControlBlock] = {};   // each voiced key's own force (N)
   float vNode[pm::kBoardNodes][kControlBlock] = {};
@@ -257,10 +257,11 @@ struct PianoModel : Synth {
     for (int s = 0; s < pm::kBoardNodes; ++s) f[s] = rawF[s];
     float* out[pm::FreeStrings::kKeys];
     for (int k = 0; k < pm::FreeStrings::kKeys; ++k) out[k] = keyF[k];
-    float* vn[pm::kBoardNodes];
-    for (int s = 0; s < pm::kBoardNodes; ++s) vn[s] = vNode[s];
-    freeStrings.process(f, nodeG, pm::kBoardNodes - 2, n, out, vn);
-    // each key's bridge velocity less its own strings' share (their own coupling is in PianoString)
+    freeStrings.process(f, nodeG, pm::kBoardNodes - 2, n, out);
+    for (int s = 0; s < pm::kBoardNodes - 2; ++s)   // the voices' share of the bridge's velocity (the bank's is its own)
+      for (int i = 0; i < n; ++i) vNode[s][i] = float(nodeG[s] * rawF[s][i]);
+    // each key's bridge velocity from the voices, less its own strings' share (their own coupling is
+    // in PianoString); the free strings' share is added as the voices read it
     for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
       const auto& c = keyCp[k];
       const bool voiced = voicedBlock[k] == block;
@@ -397,8 +398,11 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
   synth.pedalDepth = ctx.pedal();
   synth.pedalBlock = synth.block;
   std::fill(buf, buf + out.frames, 0.f);
-  for (int k = 0; k < out.frames; ++k)   // the bridge's motion from the other strings, kDriveDelay samples ago
-    vext[k] = synth.vRing[i][(synth.sampleTime + k - PianoModel::kDriveDelay) & (PianoModel::kRing - 1)];
+  for (int k = 0; k < out.frames; ++k) {  // the bridge's motion from the other strings, kDriveDelay samples ago
+    const long t = synth.sampleTime + k - PianoModel::kDriveDelay;
+    vext[k] = synth.vRing[i][t & (PianoModel::kRing - 1)] +
+              float(cp.w0 * synth.freeStrings.bankVelocity(cp.n0, t) + cp.w1 * synth.freeStrings.bankVelocity(cp.n1, t));
+  }
   str.process(buf, out.frames, 1.0, vext);     // the force on the bridge (N)
   std::copy(buf, buf + out.frames, synth.keyRaw[i]);
   const float g = float(gain * T::kOutGain);
