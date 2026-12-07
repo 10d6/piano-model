@@ -4,9 +4,15 @@
 //
 // pm_strike uses hammer_fit.py's units: forces per unit hammer mass, r = hammer mass / struck
 // strings' mass, a = the felt's force per unit hammer mass at 0.5 mm. No string loss.
+#include "../src/model/Soundboard.h"
 #include "../src/model/PianoString.h"
 
+static double g_loss = 0;   // the felt's loss (s/m) for pm_strike and pm_note_env
+
 extern "C" {
+
+// Set the felt's loss (HammerParams::loss, s/m) the following strikes use.
+void pm_set_hammer_loss(double loss) { g_loss = loss; }
 
 // Strike a string at rest and integrate until the hammer has left. Writes the first nOut modes'
 // displacement amplitudes (m, per unit hammer mass scaling) to amp, and to stats: contact time (s),
@@ -21,7 +27,7 @@ int pm_strike(double f0, double B, double x, double r, double a, double p, doubl
   s.clear();
   s.setup(sp);
   pm::HammerParams h;
-  h.mass = 1.0; h.p = p; h.a = a;
+  h.mass = 1.0; h.p = p; h.a = a; h.loss = g_loss;
   s.strike(h, v);
   float sink[64];
   const int maxSamples = int(0.031 * fs) + 1;
@@ -43,7 +49,9 @@ extern "C" {
 
 // Render one key and write each of its first nPart partials' output envelopes (N, |complex
 // amplitude|, beats included) every `hop` seconds for `seconds`, into env[n * frames + i].
-// k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, Xh, Gv, Gh, Gvh, fMax, Xv
+// k: f0, B, x0, Ms, b1, b3, strings, detune0, detune1, detune2, Xh, Gv, Gh, Gvh, fMax, Xv, bDev0, bDev1, bDev2,
+//    midi (> 0: each partial's bridge conductance follows the board's Re Y at the key, as the synth's),
+//    the conductance's slope above the modal range
 // h: hammer mass, p, a, speed, tilt, uneven0, uneven1, uneven2.
 // d (may be null): damper landing time (s; <= 0: none), its rate on the vertical and on the horizontal
 // polarisation.  Returns frames written.
@@ -55,11 +63,27 @@ int pm_note_env(const double* k, const double* h, double sr, double seconds, dou
   sp.f0 = k[0]; sp.B = k[1]; sp.x0 = k[2]; sp.Ms = k[3]; sp.b1 = k[4]; sp.b3 = k[5];
   sp.strings = int(k[6]); sp.detune[0] = k[7]; sp.detune[1] = k[8]; sp.detune[2] = k[9];
   sp.Xh = k[10]; sp.Gv = k[11]; sp.Gh = k[12]; sp.Gvh = k[13]; sp.fMax = k[14]; sp.Xv = k[15]; sp.floor = 0;
+  sp.bDev[0] = k[16]; sp.bDev[1] = k[17]; sp.bDev[2] = k[18];
+  static pm::Soundboard board;
+  static double boardRate = 0;
+  static double gr[pm::kMaxModes];
+  if (k[19] > 0) {
+    if (boardRate != 48000) { board.prepare(48000); boardRate = 48000; }
+    board.setConductanceSlope(k[20]);
+    const auto c = board.coupling(int(k[19]));
+    const double meanG = board.meanConductance(c);
+    for (int n = 0; n < pm::kMaxModes; ++n) {
+      const double kk = n + 1, f = kk * sp.f0 * std::sqrt(1 + sp.B * kk * kk);
+      gr[n] = f >= board.topHz() ? board.highRatio(f) : board.conductance(c, f) / meanG;
+    }
+    sp.gRatio = gr;
+  }
   s.clear();
   s.setup(sp);
   pm::HammerParams hp;
   hp.mass = h[0]; hp.p = h[1]; hp.a = h[2]; hp.tilt = h[4];
   hp.uneven[0] = h[5]; hp.uneven[1] = h[6]; hp.uneven[2] = h[7];
+  hp.loss = g_loss;
   s.strike(hp, h[3]);
   const int step = std::max(1, int(hop * sr + 0.5));
   const int frames = int(seconds / hop);

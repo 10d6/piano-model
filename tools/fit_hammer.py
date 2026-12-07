@@ -68,6 +68,15 @@ class Model:
         lr = lrp + g[5] + g[6] * t
         return p, la, lr
 
+    def abs_resid(self, j, g):
+        k = self.abs_keys[j]
+        t = (k["midi"] - 60) / 24
+        p, la, lr = self.curves(g, t, np.log(self.hf.start_ratio(k["midi"], k["f0"])))
+        S = self.strike(k, np.exp(lr), np.exp(la), p, V_REF)[0]
+        A = k["L"] - S
+        A = A - A.mean()
+        return ABS_W * np.where(np.isfinite(A), A, 100.0)
+
     def key_resid(self, i, g, lv, dyn_idx=None):
         k = self.keys[i]
         p, la, lr = self.curves(g, self.t[i], self.lrp[i])
@@ -79,6 +88,49 @@ class Model:
 
 
 LINEAR = False
+ABS_W = 0.0        # weight of the absolute spectral shape at ff (--absolute=W): milestone 5
+ABS_N = 16         # partials per key in it
+
+
+def absolute_keys(research, path_fit):
+    """Every Iowa key at ff with >= 3 partials (n <= ABS_N): the recording's levels less the path
+    measured at milestone 4 (tools/data/path_fit.json: the radiation filter, the smooth board being flat),
+    so what the hammer must give is L - R(f) - 20 log n (the bridge force is kappa_n q_n, kappa ∝ n),
+    up to a level per key (the path's gain, fitted afterwards)."""
+    import pandas as pd
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from fit_path import radiation_db
+    pf = json.load(open(path_fit))
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "PianoTables.h")).read()
+    import re
+    tab = lambda n: np.array([float(v) for v in re.search(n + r"\[88\] = \{([^}]*)\}", src).group(1).replace("\n", " ").split(",")])
+    B, cents = tab("kB"), tab("kStretchCents")
+    parts = pd.read_csv(os.path.join(research, "data", "struck_string_measurements", "piano_iowa_partials.csv"))
+    parts = parts[(parts.dyn == "ff") & (parts.n <= ABS_N) & (parts.snr_db > 10)]
+    out = []
+    for m, g in parts.groupby("midi"):
+        if len(g) < 3:
+            continue
+        g = g.sort_values("n")
+        i = m - 21
+        f1 = 440.0 * 2 ** ((m - 69 + cents[i] / 100) / 12)
+        n = g.n.values.astype(int)
+        L = g.L0_dbfs.values - radiation_db(g.f_hz.values, pf["hp_hz"], pf["hp_stages"], pf["shelf_hz"], pf["shelf_db"]) - 20 * np.log10(n)
+        out.append(dict(midi=int(m), f0=f1 / np.sqrt(1 + B[i]), B=B[i], n=n, L=L))
+    return out
+
+
+def absolute_report(model, g):
+    """The absolute shape's RMS (dB) per register at ff, and partials 3-6 against the fundamental."""
+    w = ABS_W
+    rows = []
+    for j, k in enumerate(model.abs_keys):
+        e = model.abs_resid(j, g) / w
+        rows.append((k["midi"], float(np.sqrt(np.mean(e ** 2)))))
+    for lo, hi in [(21, 44), (45, 56), (57, 68), (69, 80), (81, 108)]:
+        v = [r for m, r in rows if lo <= m <= hi]
+        if v:
+            print(f"  absolute shape, keys {lo}-{hi}: RMS {np.sqrt(np.mean(np.square(v))):.2f} dB ({len(v)} keys)")
 
 
 def fit(model, g0, nd, dyn_idx=None):
@@ -90,14 +142,20 @@ def fit(model, g0, nd, dyn_idx=None):
     def unpack(x):
         return x[:7], x[7:].reshape(K, nd - 1)
 
+    absk = getattr(model, "abs_keys", []) if ABS_W > 0 else []
+    nabs = sum(len(k["n"]) for k in absk)
+
     def resid(x):
         g, lv = unpack(x)
-        return np.concatenate([model.key_resid(i, g, np.r_[lv[i], np.log(V_REF)], dyn_idx) for i in range(K)])
+        r = [model.key_resid(i, g, np.r_[lv[i], np.log(V_REF)], dyn_idx) for i in range(K)]
+        r += [model.abs_resid(j, g) for j in range(len(absk))]
+        return np.concatenate(r)
 
-    sp = lil_matrix((off[-1], 7 + K * (nd - 1)), dtype=int)
+    sp = lil_matrix((off[-1] + nabs, 7 + K * (nd - 1)), dtype=int)
     for i in range(K):
         sp[off[i]:off[i + 1], :7] = 1
         sp[off[i]:off[i + 1], 7 + i * (nd - 1): 7 + (i + 1) * (nd - 1)] = 1
+    sp[off[-1]:, :7] = 1
     # starting speeds from the two lowest partials' level against the loudest dynamic
     lv0 = []
     for k in model.keys:
@@ -139,6 +197,9 @@ def main(research, build, out):
     prefix = os.path.join(research, "data", "struck_string_measurements", "piano_iowa")
     keys = hf.load(prefix)
     model = Model(strike_lib(build), hf, keys)
+    if ABS_W > 0:
+        model.abs_keys = absolute_keys(research, os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "path_fit.json"))
+        print(f"absolute shape at ff, weight {ABS_W}: {len(model.abs_keys)} keys, {sum(len(k['n']) for k in model.abs_keys)} partials")
     nd = 3
     print(f"{len(keys)} keys, {sum(len(k['n']) for k in keys)} partials x {nd} dynamics")
 
@@ -149,6 +210,8 @@ def main(research, build, out):
         fits.append((s.cost, g, lv))
         print(f"  start a0 {g0[2]:.2f} a1 {g0[3]:.1f} r0 {g0[5]:.1f} -> cost {s.cost:.1f} rms {np.sqrt(np.mean(s.fun ** 2)):.3f}")
     cost, g, lv = min(fits, key=lambda f: f[0])
+    if ABS_W > 0:
+        absolute_report(model, g)
 
     # per-key results: residual RMS, contact times, against hammer_fit.py's free per-key fits
     import pandas as pd
@@ -235,6 +298,7 @@ def main(research, build, out):
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     LINEAR = "--linear" in sys.argv
+    ABS_W = next((float(a.split("=")[1]) for a in sys.argv if a.startswith("--absolute=")), 0.0)
     if len(args) != 3:
         sys.exit(__doc__)
     main(*args)

@@ -469,6 +469,38 @@ int main() {
       worst = std::max(worst, std::abs(10 * std::log10(a / 12000) - rad.gainDb(f, 48000)));
     }
     CHECK(worst < 0.05, "the radiation filter's gain as fitted (worst %.3f dB, 60 Hz-5 kHz)", worst);
+    // the strings feel the board: each partial's conductance ratio averages 1 over the modal range
+    bool ratio = true;
+    for (int key : {30, 45, 60, 75}) {
+      const auto c = b.coupling(key);
+      double m = 0, lo = 1e9;
+      for (int i = 0; i < 400; ++i) {
+        const double r = b.conductanceRatio(c, 150 + (1100.0 - 150) * (i + 0.5) / 400);
+        m += r / 400;
+        lo = std::min(lo, r);
+      }
+      ratio = ratio && std::abs(m - 1) < 0.01 && lo > 0;
+    }
+    CHECK(ratio, "each key's bridge conductance ratio averages 1 over 150-1100 Hz and stays positive");
+    b.setConductanceSlope(0.5);
+    CHECK(std::abs(b.highRatio(4400) - 0.5) < 1e-12 && b.highRatio(1000) == 1.0,
+          "above the modal range the conductance falls as (f / 1.1 kHz)^-slope");
+  }
+  std::printf("Unison inharmonicity\n");
+  {
+    s.prepare(48000);
+    pm::StringParams sp;
+    sp.f0 = 200; sp.B = 1e-3; sp.strings = 3; sp.Gv = 0; sp.Gh = 0; sp.Gvh = 0; sp.Xv = 0; sp.Xh = 0;
+    sp.bDev[0] = 0.02; sp.bDev[1] = 0; sp.bDev[2] = -0.02;
+    s.clear();
+    s.setup(sp);
+    bool grows = true;
+    for (int n : {1, 3, 6, 10}) {
+      const double k = n, f = s.modeFreq(n - 1);
+      const double want = f * (std::sqrt((1 + 1.02e-3 * k * k) / (1 + 1e-3 * k * k)) - 1);
+      grows = grows && std::abs((s.componentFreq(n - 1, 0) - f) - want) < 1e-9 * f && s.componentFreq(n - 1, 2) == f;
+    }
+    CHECK(grows, "a string's inharmonicity offset detunes partial n by f_n (sqrt((1+B_j n^2)/(1+B n^2)) - 1): ∝ B n^2");
   }
 
   std::printf(failures ? "FAILED: %d\n" : "OK\n", failures);

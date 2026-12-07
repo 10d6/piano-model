@@ -5,7 +5,7 @@ what comes next is [`PLAN.md`](PLAN.md). "KB" is instrument-research's
 [`docs/piano/piano_physical_modeling_kb.md`](https://github.com/10d6/instrument-research/blob/main/docs/piano/piano_physical_modeling_kb.md);
 "Iowa" is the University of Iowa MIS Steinway B it measures (KB §10).
 
-*Milestone 4 (December 2026): each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
+*Milestone 5, first part (December 2026): the strings' decay against the board (below, "Milestone 5: the sustain"). Milestone 4: each key's 1–3 strings in two polarisations, coupled through the bridge, struck by a felt hammer and stopped by its measured damper; the bridge's force through a soundboard and a fitted radiation to two microphones, the keys' knocks, a room; scored against every Iowa key.*
 
 ## Signal path
 
@@ -86,14 +86,18 @@ aftersound, every partial's first 20 dB, beats); Nelder–Mead.
 
 | | Fitted | |
 |---|---|---|
-| unison spread | **0.23–0.33 cents RMS** | a seeded zero-mean pattern per key (`kUnisonPattern`) |
-| polarisation split | **X_h = −0.12 G_v**, with X_v: N c (X_v − X_h) = 0.79 N c G_v | the same rad/s on every partial |
-| bridge, horizontal / vertical conductance | **0.13** | |
-| bridge, cross term | **0.29 × G_v** (0.81 of the passive limit √(G_v G_h)) | |
-| bridge reactance | **X_v = 0.67 G_v** (spring-like) | |
-| bridge conductance, re measured | **× 0.80** (A0), **0.80** (C4), **1.13** (C7) | log-interpolated |
-| the blow's tilt | **3.6 %** of its force horizontal | |
-| felt unevenness between a unison's strings | **6.3 %** RMS | a seeded pattern per key (`kStrikePattern`) |
+| unison spread | **0.23–0.48 cents RMS** | a seeded zero-mean pattern per key (`kUnisonPattern`) |
+| polarisation split | **X_h = 1.07 G_v**, with X_v | the same rad/s on every partial |
+| bridge, horizontal / vertical conductance | **0.16** | |
+| bridge, cross term | **0.32 × G_v** | |
+| bridge reactance | **X_v = 0.32 G_v** (spring-like) | |
+| bridge conductance, re measured | **× 0.77** (A0), **0.68** (C4), **1.55** (C7) | log-interpolated (bounded to × 0.5–2 since milestone 5) |
+| the blow's tilt | **5.2 %** of its force horizontal | |
+| felt unevenness between a unison's strings | **5.0 %** RMS | a seeded pattern per key (`kStrikePattern`) |
+| the unison's spread of inharmonicity | **0.3 %** RMS of B | a seeded pattern per key (`kBPattern`): milestone 5 |
+| the bridge's conductance above 1.1 kHz | **∝ (f / 1.1 kHz)^−0.16** | below, each partial follows the board's Re Y: milestone 5 |
+
+(Milestone 5's refit; milestone 4's values are in git history: spread 0.23–0.33 cents, bridge × 0.80 / 0.80 / 1.13.)
 
 The 0.2–0.3-cent spread is tighter than the KB's 0.5–2 cents (§10.6), which was inferred from beat rates
 on the assumption that the beats are the unison's; here most of the beating is the two
@@ -126,6 +130,30 @@ How the fit got there, because it says something about the piano:
    start). Three changes, refitted together (cost on the wider score 1020 → 52): every partial's s20 in
    the score, a fitted scale on the measured bridge per register, and the polarisations split by the
    horizontal reactance instead of a fixed number of cents.
+
+7. **Milestone 5: the sustain.** You could hear it: notes thin, the sustain weak against the attack.
+   The score's signed loudness agreed (the sustain's mid band 17–25 % short in every register, the
+   attack's 11 % loud), and sorting the decays by partial number showed why: Iowa's decays are
+   bimodal (two-stage partials fall at the prompt's ≈ −49 dB/s, the rest at −10 to −20), and the
+   synth's partials 1–3 were mostly the fast kind (A3–A♭5: −34 against −18 dB/s) while a median over
+   partials to 40 hid it. Three things went in, refitted together with the s20 of partials 1–3 and
+   4–8 as targets of their own:
+   - **The unison's strings differ in inharmonicity** (B ∝ d²/L⁴ at a fixed pitch: a string's
+     ≈ 0.5 % in diameter and a few mm in length give 1–3 %), so partial n's detuning between them
+     grows as B n² and the upper partials come apart. Fitted: 0.3 %.
+   - **The strings feel the board's modes**: each partial's bridge conductance is the generated
+     board's Re Y at the key's place over its mean (milestone 4's board; the mean, the fitted
+     conductance, is unchanged). Most partials then see less than the mean, and a few, on a mode,
+     much more: Iowa's long tail of very fast partials. This holds whichever Body is chosen: the
+     strings feel the board either way.
+   - **Above the modal range the bridge turns reactive** (KB §4.1: Wogram's phase near −90° above
+     1 kHz), so its conductance falls: (f / 1.1 kHz)^−0.16, fitted.
+
+   Through the synth (`check_decay.py`): the middle's fundamentals now fall at −23 against Iowa's
+   −26 dB/s, partials 4–6 within ≈ 5 dB/s; partials 2–3 from C4 up still ≈ 3× too fast (−44 / −37
+   against −10 / −15: Iowa's fall slower than its fundamental, which no bridge here does), and the
+   treble too fast overall. Tried first: the spread alone (1 %: the middle right, the treble's knees
+   late); a free refit (the treble's bridge × 3.3, which check_decay's wider set of keys rejected).
 
 ### Against the recordings
 
@@ -351,6 +379,26 @@ filter can take out:
   darkens short treble contacts; fitted together with this path and the strike point, it is the
   next step (PLAN.md).
 
+### The treble's brightness (milestone 5)
+
+The path measured at milestone 4 makes the hammer's **absolute** spectrum measurable: the hammer fit
+only pins the change of tone with dynamics. `tools/fit_hammer.py --absolute=W` adds it (ff, every
+Iowa key, partials to 16, the recording less the path). What it shows:
+
+- **It's the piano, not Iowa's microphones**: the fundamental over partial 3 at ff is +12 to +16 dB at
+  C4–G♯4, +20 to +28 at A4–G♯5, +25 to +37 at C♯6–G♯6 and +45 to +54 above, on Iowa and on VCSL's
+  Steinway B, Kawai and Knight alike; the synth gives +0.7 / +13.6 / +21.2 / +32.1.
+- **In the middle it's the fundamental**: partials 2–9 within ≈ 2 dB, the fundamental 8–11 dB weak.
+  From C6 up, partials 2–8 are 12–22 dB too strong.
+- **The point-mass, power-law hammer can't make it.** The felt's own loss (Hunt–Crossley,
+  `HammerParams::loss`, kept at 0) brightens the treble at ff rather than darkening it; Stulov's
+  hereditary felt is stiffer for fast compressions, which brightens too; over felt stiffness × 0.25–2
+  and mass ratio × 0.5–4 a treble key darkens by 6–10 dB at most, not 15. The absolute fit (weight 0.5,
+  with the measured strike points) set the top octave's level right (−4.6 → +1.2 dB on every third
+  key) but cost C5–B6 10 points (52.7 → 63.3 %), so it isn't applied.
+- Next: what the model lacks there. Candidates: the hammer's own structure (a felt layer with mass on
+  its core, the shank's flex: KB §3.1–3.2) and the fundamental's coupling to the board.
+
 ## Knocks (`tools/fit_knock.py`)
 
 Half-sine force pulses into the board, from momentum, nothing recorded:
@@ -402,6 +450,13 @@ Two scores: **as played** (the balance across keys and dynamics counts) and **le
 synth at each recording's own early level: timbre and decay only). The yardstick is the recording
 against itself one dynamic away, level-matched: how different two takes of the same piano sound.
 Iowa's dynamics are ≈ 10 dB apart, so unmatched that step would mostly measure the level.
+
+**Milestone 5's first part** (`tools/data/score_m5.json`) against milestone 4: 47.6 → **50.2 %** as
+played, 45.8 → **49.3 %** level-matched, better on 81 of 249. The sustain's missing energy is back
+(the signed mid band in the sustain window: A0–B2 −17 → −8 %, C3–B4 −22 → −3 %, its low band −17 →
+−7 %), but the distance per band got larger, most in C3–B4 (level-matched 37.1 → 41.7 %): the energy
+matches while the detail, the beating and the partial-to-partial decay, differs more. Left for the owner's
+ears, which are what the ear model stands in for.
 
 Milestone 4, all 83 keys Iowa has at all three dynamics (`tools/data/score_m4.json`, the baseline
 for `--compare`; milestone 3's is `score_m3.json`), each microphone against Iowa's own:
