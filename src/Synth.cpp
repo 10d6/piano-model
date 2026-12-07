@@ -264,9 +264,10 @@ struct PianoModel : Synth {
     for (int k = 0; k < pm::FreeStrings::kKeys; ++k) {
       const auto& c = keyCp[k];
       const bool voiced = voicedBlock[k] == block;
-      const double self = c.w0 * c.w0 * nodeG[c.n0] + c.w1 * c.w1 * nodeG[c.n1];
+      const double w0 = c.w0, w1 = c.w1;   // in double: the weights and velocities are floats
+      const double self = w0 * w0 * nodeG[c.n0] + w1 * w1 * nodeG[c.n1];
       for (int i = 0; i < n; ++i) {
-        const double v = c.w0 * vNode[c.n0][i] + c.w1 * vNode[c.n1][i] - (voiced ? self * keyRaw[k][i] : 0.0);
+        const double v = w0 * vNode[c.n0][i] + w1 * vNode[c.n1][i] - (voiced ? self * keyRaw[k][i] : 0.0);
         vRing[k][(sampleTime + i) & (kRing - 1)] = float(v);
       }
     }
