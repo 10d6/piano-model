@@ -79,6 +79,10 @@ struct StringParams {
   double fMax = 16000;     // Hz: highest mode kept (also kept below 0.45 x the sample rate)
   int strings = 1;         // 1-3
   double detune[kMaxStrings] = {0, 0, 0};   // cents: each string's tuning re f0
+  const double* gRatio = nullptr;           // per partial: the bridge's conductances x this (the board's
+                                            // Re Y at the partial over its mean); null: 1
+  double bDev[kMaxStrings] = {0, 0, 0};     // each string's inharmonicity re B (fraction): partial n's
+                                            // detuning between strings grows as B n^2
   double Gv = 0;           // s/kg: the bridge's vertical conductance (0: no bridge, uncoupled)
   double Gh = 0;           // s/kg: horizontal
   double Gvh = 0;          // s/kg: vertical-horizontal cross term (|Gvh| <= sqrt(Gv Gh): passive)
@@ -95,6 +99,8 @@ struct HammerParams {
   double a = 4000;         // m/s^2: felt force per unit hammer mass at kFeltD0
   double tilt = 0;         // sine of the blow's angle from the vertical (horizontal share)
   double uneven[kMaxStrings] = {0, 0, 0};   // each string's felt stiffness re K / N, as a fraction
+  double loss = 0;         // s/m: the felt's own loss (Hunt-Crossley): F = K d^p (1 + loss d'), d' the
+                           // compression's speed; it takes most from fast, short contacts (the treble)
 };
 
 struct StrikeStats {       // what the last strike did (for tests and tools)
@@ -137,7 +143,8 @@ class PianoString {
       // bridge force per unit displacement: T n pi / L cos(n pi), T / L = 4 f0^2 m_s
       kappa_[n] = 4.0 * s.f0 * s.f0 * ms_ * kPi * k * ((n % 2) ? 1.0 : -1.0);
       const double c = 4.0 * s.f0 * s.f0 * ms_ / (stiff * stiff);
-      kvv_[n] = c * s.Gv; kvh_[n] = c * s.Gvh; khh_[n] = c * s.Gh;
+      const double gr = s.gRatio ? s.gRatio[n] : 1.0;
+      kvv_[n] = c * s.Gv * gr; kvh_[n] = c * s.Gvh * gr; khh_[n] = c * s.Gh * gr;
       const double kx = c * s.Xv, kxh = c * s.Xh;
       const double lift = s.promptTuned ? ns_ * kx : 0.0;   // rad/s
       xr1_[n] = (std::cos(ns_ * kx * dt) - 1) / ns_; xi1_[n] = -std::sin(ns_ * kx * dt) / ns_;
@@ -145,7 +152,8 @@ class PianoString {
       yr1_[n] = (std::cos(ns_ * kxh * dt) - 1) / ns_; yi1_[n] = -std::sin(ns_ * kxh * dt) / ns_;
       yrh_[n] = (std::cos(ns_ * kxh * h) - 1) / ns_;  yih_[n] = -std::sin(ns_ * kxh * h) / ns_;
       for (int i = 0; i < nc_; ++i) {
-        const double w = w_[n] * ratio[i] + lift;
+        const double bj = s.B * (1 + s.bDev[i / 2]);
+        const double w = w_[n] * ratio[i] * std::sqrt((1 + bj * k * k) / (1 + s.B * k * k)) + lift;
         wc_[i][n] = w;
         const double d1 = std::exp(-sig * dt), dh = std::exp(-sig * h);
         c1_[i][n] = d1 * std::cos(w * dt); s1_[i][n] = d1 * std::sin(w * dt);
@@ -233,6 +241,7 @@ class PianoString {
   }
   double componentAmplitude(int n, int comp) const { return std::hypot(re_[comp][n], im_[comp][n]) * scale_; }
   double modeFreq(int n) const { return w_[n] / (2 * kPi); }
+  double componentFreq(int n, int comp) const { return wc_[comp][n] / (2 * kPi); }
   int modes() const { return nModes_; }
   int strings() const { return ns_; }
   int activeModes() const {
@@ -384,15 +393,19 @@ class PianoString {
       kickAll(0.5 * h, kick);
       stepSub(h);
       y = sumOutput();
-      double ys[kMaxStrings] = {};
+      double ys[kMaxStrings] = {}, vs[kMaxStrings] = {};
       for (int n = 0; n < nModes_; ++n)
         for (int j = 0; j < ns_; ++j) ys[j] += phi_[n] * (cosT_ * re_[2 * j][n] + tilt_ * re_[2 * j + 1][n]);
+      if (hm_.loss != 0)   // the strings' speed at the strike point, along the blow: q' = -w Im z
+        for (int n = 0; n < nModes_; ++n)
+          for (int j = 0; j < ns_; ++j)
+            vs[j] -= phi_[n] * (cosT_ * wc_[2 * j][n] * im_[2 * j][n] + tilt_ * wc_[2 * j + 1][n] * im_[2 * j + 1][n]);
       eta_ += vh_ * h;
       bool any = false;
       double ftot = 0, gapMin = 1e30;
       for (int j = 0; j < ns_; ++j) {
         const double d = eta_ - ys[j];
-        force_[j] = d > 0 ? Kj_[j] * std::pow(d, hm_.p) : 0.0;
+        force_[j] = d > 0 ? Kj_[j] * std::pow(d, hm_.p) * std::max(0.0, 1 + hm_.loss * (vh_ - vs[j])) : 0.0;
         any = any || d > 0;
         ftot += force_[j];
         gapMin = std::min(gapMin, ys[j] - eta_);

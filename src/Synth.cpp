@@ -61,6 +61,7 @@ struct PianoVoice : Voice {
   double damperLoss = -1;        // the extra loss last set (1/s)
   double gain = 1;               // this key's path gain to the microphones
   pm::Soundboard::Coupling cp;   // where it drives the board
+  double gRatio[pm::kMaxModes] = {};   // each partial's bridge conductance re the mean: the board's Re Y
   pm::Soundboard::Coupling kb;   // where its knock enters (the keybed)
   // knocks, half-sine force pulses into the board: the key bottoming on the keybed (with the strike,
   // through the keybed: kKnockMass is its momentum's effective share); at key-up the damper's felt
@@ -106,6 +107,7 @@ struct PianoModel : Synth {
 
   void prepare(const PrepareInfo& info) override {
     board.prepare(info.sampleRate);
+    board.setConductanceSlope(pm::tables::kBridgeGSlope);
     pm::RadiationParams rp;
     rp.hpHz = pm::tables::kRadHpHz;
     rp.hpStages = pm::tables::kRadHpStages;
@@ -180,15 +182,25 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     sp.b3 = T::kB3[i];
     sp.strings = T::kStrings[i];
     const double spread = T::kUnisonCents[i] * 0.01 * ctx.get(synth.unison);
-    for (int j = 0; j < 3; ++j) sp.detune[j] = spread * T::kUnisonPattern[i][j];
+    for (int j = 0; j < 3; ++j) {
+      sp.detune[j] = spread * T::kUnisonPattern[i][j];
+      sp.bDev[j] = T::kBSpread * T::kBPattern[i][j];
+    }
     sp.Gv = T::kBridgeG[i] * 0.01 * ctx.get(synth.bridge);
     sp.Gh = sp.Gv * T::kGhRatio;
     sp.Gvh = sp.Gv * T::kGvhRatio;
     sp.Xv = sp.Gv * T::kXRatio;
     sp.Xh = sp.Gv * T::kXhRatio;
+    cp = synth.board.coupling(key);
+    // the strings feel the board's modes: each partial's conductance follows its Re Y (milestone 5)
+    const double meanG = synth.board.meanConductance(cp);
+    for (int n = 0; n < pm::kMaxModes; ++n) {
+      const double k = n + 1, f = k * sp.f0 * std::sqrt(1 + B * k * k);
+      gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
+    }
+    sp.gRatio = gRatio;
     str.setup(sp);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);
-    cp = synth.board.coupling(key);
     pm::HammerParams h;
     h.mass = T::kHammerMass[i] * 0.01 * ctx.get(synth.hammerMass);
     h.p = T::kFeltP[i];
