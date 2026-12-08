@@ -566,6 +566,59 @@ int main() {
           fs.amplitude(69 - 21, 0));
   }
 
+
+  // The string's stretching (milestone 7): its tension's bridge force sits at exactly 2 f_n, apart
+  // from the inharmonic partial 2n, and grows as the square of the transverse amplitude (KB §2.5).
+  {
+    std::printf("Stretching (phantom partials)\n");
+    const double sr = 48000, fA = 55, bA = 0.01;   // a large B so 2 f_1 and f_2 stand 1.6 Hz apart
+    auto run = [&](double v, double phantom, std::vector<double>& y) {
+      s.prepare(sr);
+      pm::StringParams sp;
+      sp.f0 = fA; sp.B = bA; sp.x0 = 0.12; sp.Ms = 0.1; sp.b1 = 0.3; sp.b3 = 0; sp.floor = 0; sp.phantom = phantom;
+      s.clear();
+      s.setup(sp);
+      pm::HammerParams h;
+      h.mass = 0.01; h.a = 1e9; h.p = 2.5;
+      s.strike(h, v);
+      y.assign(int(2.5 * sr), 0.0);
+      static float buf[480];
+      for (size_t i = 0; i < y.size(); i += 480) {
+        for (float& b : buf) b = 0;
+        s.process(buf, 480, 1.0);
+        for (int k = 0; k < 480; ++k) y[i + k] = buf[k];
+      }
+    };
+    auto tone = [&](const std::vector<double>& y, double f) {   // amplitude at f over 0.5-2.5 s (Hann)
+      double re = 0, im = 0, w = 0;
+      const int a = int(0.5 * sr), n = int(y.size()) - a;
+      for (int i = 0; i < n; ++i) {
+        const double hw = 0.5 - 0.5 * std::cos(2 * 3.14159265358979 * i / n);
+        re += hw * y[a + i] * std::cos(2 * 3.14159265358979 * f * (a + i) / sr);
+        im += hw * y[a + i] * std::sin(2 * 3.14159265358979 * f * (a + i) / sr);
+        w += hw;
+      }
+      return 2 * std::hypot(re, im) / w;
+    };
+    std::vector<double> off1, on1, off2, on2;
+    run(1.0, 0, off1); run(1.0, 1e4, on1); run(2.0, 0, off2); run(2.0, 1e4, on2);
+    std::vector<double> d1(off1.size()), d2(off2.size());
+    for (size_t i = 0; i < d1.size(); ++i) { d1[i] = on1[i] - off1[i]; d2[i] = on2[i] - off2[i]; }
+    s.prepare(sr);
+    pm::StringParams sp;
+    sp.f0 = fA; sp.B = bA; sp.x0 = 0.12; sp.Ms = 0.1; sp.b1 = 0.3; sp.b3 = 0; sp.floor = 0;
+    s.clear();
+    s.setup(sp);
+    const double f1 = s.modeFreq(0), f2 = s.modeFreq(1);
+    const double ph = tone(d1, 2 * f1), atF2 = tone(d1, f2);
+    CHECK(ph > 10 * atF2, "the stretching rings at 2 f_1 = %.2f Hz, %.0f dB above f_2 = %.2f Hz", 2 * f1,
+          20 * std::log10(ph / atF2), f2);
+    const double up = 20 * std::log10(tone(off2, f1) / tone(off1, f1));
+    const double phUp = 20 * std::log10(tone(d2, 2 * f1) / ph);
+    CHECK(std::abs(phUp - 2 * up) < 1.0, "twice the blow: partial 1 up %.2f dB, its phantom up %.2f dB (2x: %.2f)", up,
+          phUp, 2 * up);
+  }
+
   std::printf(failures ? "FAILED: %d\n" : "OK\n", failures);
   return failures ? 1 : 0;
 }

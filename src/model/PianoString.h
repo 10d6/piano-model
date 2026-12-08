@@ -79,6 +79,8 @@ struct StringParams {
   double fMax = 16000;     // Hz: highest mode kept (also kept below 0.45 x the sample rate)
   int strings = 1;         // 1-3
   double detune[kMaxStrings] = {0, 0, 0};   // cents: each string's tuning re f0
+  double phantom = 0;      // N/m^2: the stretching's tension on the bridge per sum of n^2 q_n^2 (0: none).
+                           // Its 2 f_n components are the bass's phantom partials (KB §2.5, milestone 7)
   const double* gRatio = nullptr;           // per partial: the bridge's conductances x this (the board's
                                             // Re Y at the partial over its mean); null: 1
   double bDev[kMaxStrings] = {0, 0, 0};     // each string's inharmonicity re B (fraction): partial n's
@@ -117,6 +119,7 @@ class PianoString {
  public:
   void prepare(double sampleRate, double strikeRate = 192000.0) {
     sr_ = sampleRate;
+    stCoef_ = 1 - std::exp(-2 * kPi * 20.0 / sampleRate);
     sub_ = std::max(1, int(std::ceil(strikeRate / sampleRate - 1e-9)));
   }
 
@@ -141,6 +144,7 @@ class PianoString {
       const double f = k * s.f0 * stiff;
       if (f >= fTop && n > 0) break;
       w_[n] = 2 * kPi * f;
+      n2_[n] = k * k;
       phi_[n] = std::sin(k * kPi * s.x0);
       const double sig = s.b1 + s.b3 * w_[n] * w_[n];
       // bridge force per unit displacement: T n pi / L cos(n pi), T / L = 4 f0^2 m_s
@@ -229,8 +233,10 @@ class PianoString {
   void process(float* out, int n, double gain, const float* vExt = nullptr) {
     for (int i = 0; i < n; ++i) {
       double y;
-      if (hammerOn_) y = stepStrike();
+      const bool striking = hammerOn_;
+      if (striking) y = stepStrike();
       else y = stepFree();
+      if (sp_.phantom != 0) y += stretching(!striking);   // the state as the output saw it
       if (vExt && vExt[i] != 0) drive(vExt[i] / scale_);   // the state is stored over scale_
       scale_ *= extra_;
       out[i] += float(gain * scale_ * y);
@@ -298,6 +304,7 @@ class PianoString {
     scale_ = 1;
     extra_ = 1;
     gv_ = gh_ = 1;
+    stLow_ = 0;
     hammerOn_ = false;
     top_ = 0;
   }
@@ -341,7 +348,7 @@ class PianoString {
   // number of strings) and DAMP (a damper's per-polarisation factors gv, gh in play) are
   // compile-time constants, so the loops over the strings unroll and an undamped string doesn't pay
   // for the damper. Partials that have been culled are zero and stay zero.
-  template <int NS, bool DAMP, bool SUB>
+  template <int NS, bool DAMP, bool SUB, bool STRETCH = false>
   void stepAll(double dt, double gv = 1, double gh = 1) {
     double (*__restrict C)[kMaxModes] = SUB ? ch_ : c1_;
     double (*__restrict S)[kMaxModes] = SUB ? sh_ : s1_;
@@ -380,6 +387,11 @@ class PianoString {
       }
       svr -= NS * dvr; shr -= NS * dhr;   // (only the real parts are needed for the output)
       y_[n] = kappa_[n] * (svr + hOut * shr);
+      if constexpr (STRETCH) {   // the stretching's n^2 q^2, while the partial is at hand (stretching())
+        double e = 0;
+        for (int j = 0; j < 2 * NS; ++j) e += re_[j][n] * re_[j][n];
+        st_[n] = n2_[n] * e;
+      }
     }
   }
 
@@ -395,6 +407,24 @@ class PianoString {
     }
   }
 
+  // The string's stretching: its tension rises by (EA / 2L) times the integral of y'^2, which for
+  // modes is a sum of n^2 q_n^2 (each polarisation, each string); quadratic, so at 2 f_n (and a slow
+  // part, the bridge's steady load, high-passed out: it doesn't radiate). Returns that force (N),
+  // in the output's units (before scale_ and gain, as y_).
+  double stretching(bool fused) {
+    double e = stretch_;
+    if (!fused) {
+      e = 0;
+      for (int i = 0; i < nc_; ++i) {
+        const double* __restrict re = re_[i];
+        for (int n = 0; n < top_; ++n) e += n2_[n] * re[n] * re[n];
+      }
+    }
+    const double t = sp_.phantom * e * scale_;   // the output gets x scale_ once more in process
+    stLow_ += stCoef_ * (t - stLow_);
+    return t - stLow_;
+  }
+
   // The output: the partials' terms summed in order.
   double sumOutput() const {
     double y = 0;
@@ -405,7 +435,13 @@ class PianoString {
   template <int NS>
   double stepFreeN() {
     const double dt = 1.0 / sr_;
-    if (gv_ == 1 && gh_ == 1) stepAll<NS, false, false>(dt);
+    if (sp_.phantom != 0) {
+      if (gv_ == 1 && gh_ == 1) stepAll<NS, false, false, true>(dt);
+      else stepAll<NS, true, false, true>(dt, gv_, gh_);
+      double e = 0;
+      for (int n = 0; n < top_; ++n) e += st_[n];
+      stretch_ = e;
+    } else if (gv_ == 1 && gh_ == 1) stepAll<NS, false, false>(dt);
     else stepAll<NS, true, false>(dt, gv_, gh_);
     return sumOutput();
   }
@@ -523,6 +559,10 @@ class PianoString {
   double xr1_[kMaxModes] = {}, xi1_[kMaxModes] = {}, xrh_[kMaxModes] = {}, xih_[kMaxModes] = {};   // exact reactive step:
   double yr1_[kMaxModes] = {}, yi1_[kMaxModes] = {}, yrh_[kMaxModes] = {}, yih_[kMaxModes] = {};   // (e^{-i N c X dt} - 1) / N
   bool on_[kMaxModes] = {};
+  double n2_[kMaxModes] = {};       // n^2
+  double st_[kMaxModes] = {};       // each partial's n^2 q^2 (summed over components) after a free step
+  double stretch_ = 0;
+  double stLow_ = 0, stCoef_ = 0;   // the stretching's slow part (one pole, 20 Hz)
   double drr_[kMaxModes] = {}, dri_[kMaxModes] = {};   // the bridge's drive per partial (delay-turned)
   int driveDelay_ = 0;
   double y_[kMaxModes] = {};       // each partial's output term this step

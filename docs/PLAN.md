@@ -105,6 +105,9 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   longitudinal coupling: components at f_m ± f_n driven by amplitude squared), below ≈ 220 Hz.
   Target: ≈ 3 resolvable phantoms at pp, 7.5 at mf, 15 at ff on the lowest keys.
 - The first longitudinal mode at ≈ 12.7–20× f0, ≈ 20 dB below its neighbours.
+- *Milestone 7, first part*: the stretching is in (MODEL.md, *Phantom partials*); EA from the
+  longitudinal mode at 15 f0, the bridge's share fitted by `tools/check_phantoms.py`. The
+  longitudinal mode as a resonance of its own is next.
 
 ### 2.5 Soundboard, radiation and space [KB §4, §6] — *done in milestone 4*
 - No open grand-soundboard admittance or radiation data exists (KB §4.1, §6), so the board is
@@ -181,7 +184,7 @@ measurements in its PR description.
 | 4 | **Soundboard, radiation, space** — *done*: a generated board (smooth by default, resonant as an option: the generated modes cost more in the score than they add, MODEL.md), the path from strings to microphones measured through the synth (`tools/measure_path.py`) and fitted (`tools/fit_path.py`: a 97 Hz high-pass, a −1 dB treble shelf, a gain per key), two microphones, the kit's room, the keys' knocks (the strike's fitted to Iowa's treble, the damper's landing from physics). The path showed what's left is at the source: the strike point moves to ≈ 0.105 / 0.09 in the treble (measured, not yet applied) and the treble hammer is 6–22 dB too bright | Done: the balance across the keyboard within ≈ 1 dB to B6 (was −2.3 to +1.0), the top octave −10.5 → −5.1 dB (better on 32 of 36 cases); overall 48.3 → 47.6 % as played, 46.4 → 45.8 % level-matched. Not met: better in every register (timbre and decay barely moved), the top octave within 3 dB; the damper's residual not in the board (milestone 6) |
 | 5 | **The source, absolutely** — *first and second parts done*: (2) the hammer's felt layer, a mass on its underfelt, fitted to the absolute envelope with the change of tone (the middle's tinny attack gone; the score 49.3 → 48.2 % level-matched); (1) the sustain (the unison's spread of inharmonicity, the strings feeling the board's Re Y per partial, the bridge's conductance falling above 1.1 kHz; decays targeted by partial number), the hammer's absolute spectrum measured (`fit_hammer.py --absolute`), the strike points (measured). Left: the treble's brightness from C6 (partials 2–4 10–14 dB strong; MODEL.md); the middle's partials 2–3 still decay ≈ 3× fast | The path by partial number flat within ≈ 3 dB in every register; check_tone no worse; `score.py --compare` against milestone 4 better in C5–C8, the top octave's level within ≈ 3 dB. First part: the sustain's energy back (mid band −22 → −3 % in the middle) but the score 45.8 → 49.3 % level-matched: for the owner's ears |
 | 6 | **Pedals** — *first part done*: every key's free strings in a bank driven by the bridge (all partials to 5 kHz, each unison's strings apart as the struck ones), the struck strings driven back by the bridge (two-way, a 32-sample delay turned out per partial), the half pedal, una corda, the pedal's knock (KB §10.15: its ringing fades at 14.9 dB/s, unfitted). Left: the middle's and treble's aftersound doesn't lengthen with the pedal as VCSL's does (1.07 / 0.91 against 1.41 / 1.62) and the bass's does where VCSL's doesn't (1.44 against 0.99); the damper's residual (the duplex segments next); sostenuto is the kit's and untested by ear | `tools/check_pedal.py` against VCSL's pedal sets; KB §10.15 ringing decay; the damper's residual |
-| 7 | **Bass and variants**: phantom partials, longitudinal mode, Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
+| 7 | **Bass and variants** — *first part done*: phantom partials from the string's stretching (below C5, every string and polarisation, the bridge's share fitted to Iowa: mf and ff within 2 dB). Left: the longitudinal mode's resonance (the fitted share of 1.7 suggests it), Iowa's pp phantoms (as strong as ff's, which a square law can't give), Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
 | 8 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
 | later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
 
@@ -190,6 +193,8 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
+- **Measured at milestone 7** (the stretching): ≈ 5 % on the demo (9.0× → 8.5× on that session's
+  machine, where the milestone-6 build measured 9×); the glissando 2×.
 - **Measured at milestone 6**: 2.5× on the pedalled glissando, 10× on the demo, 12.5× on one note let go
   into the pedal (the free strings' worst case, stepped at a quarter rate, the bridge solved implicitly;
   at the full rate 6.2×). Browser demo 1.5× (1.0× at the full rate).

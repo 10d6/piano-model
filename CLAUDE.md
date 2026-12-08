@@ -99,8 +99,9 @@ python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2    # ra
 python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's knock (Iowa's treble attacks); the release's against VCSL
 python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
 python3 -I tools/check_pedal.py ../instrument-research build     # the sustain pedal against VCSL's pedal-up/down sets (--knock [--write]: the pedal's knock)
+python3 -I tools/check_phantoms.py ../instrument-research build    # bass phantom partials against Iowa (--step=2 quicker; --write fits the bridge's share)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
-python3 -I tools/score.py --compare tools/data/score_m5b.json x.json   # against the last milestone's score
+python3 -I tools/score.py --compare tools/data/score_m7.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web
