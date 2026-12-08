@@ -155,24 +155,70 @@ How the fit got there, because it says something about the piano:
    treble too fast overall. Tried first: the spread alone (1 %: the middle right, the treble's knees
    late); a free refit (the treble's bridge × 3.3, which check_decay's wider set of keys rejected).
 
+8. **Milestone 8: the sustain, trimmed through the synth** (`tools/check_decay.py --write`). Still
+   heard as a weak sustain after milestone 5, and still in the numbers: the score's signed sustain
+   was 10–35 % short in the mid band in every register (27–99 % in the treble). Sorting each key's
+   first eight partials by what they lose to the bridge in their first 20 dB (s20 less the string's
+   own b1 + b3 w², the same for both) showed the synth draining them about 2× too hard from F♯2 up
+   (C5–B5 2–3×), and the low middle about right. The cause: the measured bridge is the prompt's rate
+   less the aftersound's on the partials that decay in two stages, the partials most loaded by the
+   bridge, so it overstates the typical partial; fit_unison.py's three knots (A0, C4, C7), fitted on
+   a stand-in without the rest of the synth, can't follow that along the keyboard.
+   - **The bridge trimmed key by key, through the synth itself**: check_decay.py renders every other
+     key, measures it with piano_partials.py as before, and scales each key's conductance by Iowa's
+     bridge loss over the synth's (median over partials 1–8, keys with at least 3), smoothed along
+     the keyboard (loess ±12 keys), within ×0.3–3, iterated to settle (`tools/data/bridge_trim.json`).
+     It comes out 0.45–0.8 from C3 to C8 (median 0.64).
+   - **Not in the bass**: there the partials 1–3 already decayed as Iowa's (partial 2: −9.2 against
+     −9.7 dB/s) and the excess on 4–8 follows the board's modes partial by partial, which a scale per
+     key can't follow; trimmed there too, the bass's low band sustained 13–34 % too loud. The trim
+     tapers in from E2 (the bass bridge's last key) to C3.
+   - **The conductance's slope above 1.1 kHz** refitted in the same loop (each partial's ratio re its
+     key's, against log f): 0.16 → 0.28, a board more reactive above its modal range (KB §4.1).
+   - Then the path and the knock refitted (the 97 Hz two-stage high-pass is now 141 Hz, one stage).
+
+   Bridge loss on partials 1–8 (dB/s, Iowa / synth), before → after:
+
+   | octave from | A0 | A1 | A2 | A3 | A4 | A5 | A6 |
+   |---|---|---|---|---|---|---|---|
+   | before | 1.8 / 3.2 | 3.1 / 7.5 | 7.1 / 12.2 | 9.2 / 13.8 | 11.4 / 23.2 | 15.9 / 45.6 | 30.8 / 51.3 |
+   | after | 1.8 / 3.2 | 3.1 / 7.5 | 7.1 / 7.1 | 9.2 / 9.5 | 11.4 / 12.5 | 15.9 / 27.6 | 50.2 / 34.8 |
+
+   (A6's Iowa figure changed because keys with fewer than three partials now drop out.) The score's
+   signed sustain, mid band, median: bass −12 → −11 % (ff), middle −12 → −1 %, treble −27 → −4 %;
+   −34 → −20 % and −99 → −95 % at pp in the middle and treble. The score as a whole: better on 139 of
+   249 cases, the median 49.7 → 50.5 % as played (`tools/data/score_m8.json`): the bass better on
+   two thirds of its cases, the middle level, the **treble's ff worse** (55 → 60 %, its early window).
+   The treble's partials 2–4 are already 10–14 dB too strong (milestone 5), and lasting as long as
+   Iowa's now shows it more: the brightness is the next thing to fix there. Pedal (check_pedal.py)
+   and phantoms (check_phantoms.py) unchanged; the treble's lengthening under the pedal 0.92 → 1.04
+   (VCSL 1.62).
+
+   What remains, seen by this check: the register summary's s20 over every partial reads slow in
+   the middle (−21 against −36), but over different partials (the synth's 147 detected against
+   Iowa's 244), and its upper partials beat fast: the unison's fitted spread of inharmonicity
+   (0.3 %) puts A2's partial 22's strings 1.5 Hz apart where Iowa's beat at ≈ 0.6 Hz, and a beat's
+   first dip reads as a −50 dB/s decay. Checked and ruled out on the way: the free strings, the
+   two-way drive and the partial cull leave single notes' decays unchanged.
+
 ### Against the recordings
 
-Every other key B♭0–G7, ff, rendered **through the synth** (velocity 110, key held), scaled to the
+As of milestone 8. Every other key B♭0–G7, ff, rendered **through the synth** (velocity 110, key held), scaled to the
 Iowa recording's peak, with white noise at its measured floor, and measured by instrument-research's
 `piano_partials.py`, unmodified (`tools/check_decay.py`); medians over the same keys and partials
 (n ≤ 40):
 
 | Keys | partials (Iowa / synth) | two-stage | drop before the knee (dB) | knee (s) | prompt (dB/s) | aftersound (dB/s) | first 20 dB, every partial (dB/s) | beats, partials 1–4 (Hz) |
 |---|---|---|---|---|---|---|---|---|
-| A0–A♭3 | 783 / 616 | 0.51 / 0.66 | 20.2 / 20.5 | 1.73 / 1.16 | −11.9 / −17.5 | −2.9 / −3.1 | −7.1 / −7.6 | 0.16 / 0.28 |
-| A3–A♭5 | 244 / 147 | 0.44 / 0.69 | 21.9 / 22.4 | 0.48 / 0.45 | −49.3 / −46.0 | −8.4 / −9.5 | −36.1 / −43.2 | 0.44 / 0.45 |
-| A5–C8 | 57 / 45 | 0.37 / 0.67 | 27.4 / 26.9 | 0.41 / 0.41 | −56.6 / −58.9 | −15.6 / −15.9 | −60.6 / −70.4 | 0.64 / 0.49 |
+| A0–A♭3 | 783 / 618 | 0.51 / 0.40 | 20.2 / 21.0 | 1.73 / 1.23 | −11.9 / −15.8 | −2.9 / −2.9 | −7.1 / −7.4 | 0.16 / 0.29 |
+| A3–A♭5 | 244 / 147 | 0.44 / 0.61 | 21.9 / 18.9 | 0.48 / 0.40 | −49.3 / −48.9 | −8.4 / −6.1 | −36.1 / −21.3 | 0.44 / 0.49 |
+| A5–C8 | 57 / 44 | 0.37 / 0.50 | 27.4 / 27.1 | 0.41 / 0.46 | −56.6 / −55.6 | −15.6 / −10.4 | −60.6 / −48.6 | 0.64 / 0.49 |
 
 (Milestone 2, partials to n = 16: bass prompt −15.1 against −11.3, aftersound −3.0 against −1.6, and
 the bass's upper partials dying within 2–3 s.) The bass's energy now lasts as the recordings': its
 partials' first 20 dB and its aftersound match. What's still off:
 
-- **The bass's prompt is steeper** (−17.5 against −11.9 dB/s) on the partials that have one, and its
+- **The bass's prompt is steeper** (−15.8 against −11.9 dB/s) on the partials that have one, and its
   knee earlier (1.16 against 1.73 s).
 - **Two-string keys' upper partials beat too deeply.** On E2 from partial ≈ 24 its two strings
   (0.6 cents apart) beat almost to silence about once a second and the measurement reads the
