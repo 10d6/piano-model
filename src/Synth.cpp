@@ -370,6 +370,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
                      ? T::kPhantomBridge * kLongitudinalRatio * kLongitudinalRatio * 9.869604401089358 * sp.f0 * sp.f0 *
                            (sp.Ms / sp.strings) / speakingLength(key)
                      : 0.0;
+    sp.longRatio = sp.phantom != 0 ? kLongitudinalRatio : 0.0;   // milestone 10
+    sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);

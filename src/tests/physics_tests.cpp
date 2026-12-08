@@ -619,6 +619,62 @@ int main() {
           phUp, 2 * up);
   }
 
+  // The longitudinal modes (milestone 10): after a blow they ring at k f_L, and well below f_L they
+  // add nothing to the quasi-static stretching (which stays the phantoms' source).
+  {
+    std::printf("Longitudinal modes\n");
+    const double sr = 48000, fA = 55, ratio = 15;
+    auto run = [&](double lr, std::vector<double>& y, double blow = 2.0) {
+      s.prepare(sr);
+      pm::StringParams sp;
+      sp.f0 = fA; sp.B = 2e-4; sp.x0 = 0.12; sp.Ms = 0.1; sp.b1 = 0.3; sp.b3 = 0; sp.floor = 0;
+      sp.phantom = 1e4; sp.longRatio = lr; sp.longQ = 20;
+      s.clear();
+      s.setup(sp);
+      pm::HammerParams h;
+      h.mass = 0.01; h.a = 1e9; h.p = 2.5;
+      s.strike(h, blow);
+      y.assign(int(1.0 * sr), 0.0);
+      static float buf[480];
+      for (size_t i = 0; i < y.size(); i += 480) {
+        for (float& b : buf) b = 0;
+        s.process(buf, 480, 1.0);
+        for (int k = 0; k < 480; ++k) y[i + k] = buf[k];
+      }
+    };
+    auto band = [&](const std::vector<double>& y, double t0, double t1, double f) {   // amplitude near f
+      double best = 0;
+      for (double g = f * 0.97; g <= f * 1.03; g += 1) {
+        double re = 0, im = 0;
+        const int a = int(t0 * sr), n = int((t1 - t0) * sr);
+        for (int i = 0; i < n; ++i) {
+          const double w = 0.5 - 0.5 * std::cos(2 * 3.14159265358979 * i / n);
+          re += w * y[a + i] * std::cos(2 * 3.14159265358979 * g * i / sr);
+          im += w * y[a + i] * std::sin(2 * 3.14159265358979 * g * i / sr);
+        }
+        best = std::max(best, std::hypot(re, im));
+      }
+      return best;
+    };
+    std::vector<double> off, on;
+    run(0, off); run(ratio, on);
+    bool finite = true;
+    std::vector<double> d(on.size());
+    for (size_t i = 0; i < d.size(); ++i) { d[i] = on[i] - off[i]; finite = finite && std::isfinite(on[i]); }
+    CHECK(finite, "the output stays finite");
+    const double fl = ratio * fA, ring = band(d, 0.0, 0.06, fl), low = band(d, 0.0, 0.06, 0.3 * fl);
+    CHECK(ring > 10 * low, "they ring at f_L = %.0f Hz, %.0f dB above 0.3 f_L", fl, 20 * std::log10(ring / (low + 1e-30)));
+    // quadratic in the motion: half the blow, the ring falls twice as many dB as the note
+    std::vector<double> off1, on1;
+    run(0, off1, 1.0); run(ratio, on1, 1.0);
+    std::vector<double> d1(on1.size());
+    for (size_t i = 0; i < d1.size(); ++i) d1[i] = on1[i] - off1[i];
+    const double note = 20 * std::log10(band(off, 0.0, 0.06, fA) / band(off1, 0.0, 0.06, fA));
+    const double rung = 20 * std::log10(ring / band(d1, 0.0, 0.06, fl));
+    CHECK(std::abs(rung - 2 * note) < 1.5, "twice the blow: the note up %.1f dB, the ring up %.1f (2x: %.1f)", note,
+          rung, 2 * note);
+  }
+
   std::printf(failures ? "FAILED: %d\n" : "OK\n", failures);
   return failures ? 1 : 0;
 }

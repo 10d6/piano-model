@@ -320,28 +320,29 @@ inline constexpr double kStringMass[88] = {
 };
 // each key's gain from the board to the microphones (dB): tools/data/path_fit.json
 inline constexpr double kPathGainDb[88] = {
-    1.569, 1.379, 1.188, 0.998, 0.808, 0.617, 0.427, 0.237,
-    0.046, -0.144, -0.334, -0.525, -0.715, -0.781, -0.848, -0.914,
-    -0.981, -1.047, -1.114, -1.180, -1.247, -1.313, -1.380, -1.446,
-    -1.513, -1.210, -0.908, -0.605, -0.303, -0.000, 0.302, 0.605,
-    0.908, 1.210, 1.513, 1.815, 2.118, 2.221, 2.325, 2.428,
-    2.531, 2.634, 2.737, 2.841, 2.944, 3.047, 3.151, 3.254,
-    3.357, 3.016, 2.675, 2.334, 1.993, 1.652, 1.311, 0.969,
-    0.628, 0.287, -0.054, -0.395, -0.736, -0.777, -0.819, -0.861,
-    -0.902, -0.944, -0.985, -1.026, -1.068, -1.109, -1.151, -1.192,
-    -1.234, -1.090, -0.946, -0.803, -0.659, -0.515, -0.371, -0.227,
-    -0.084, 0.060, 0.204, 0.348, 0.492, 0.635, 0.779, 0.923
+    1.234, 1.033, 0.832, 0.631, 0.430, 0.229, 0.028, -0.173,
+    -0.374, -0.575, -0.776, -0.977, -1.178, -1.240, -1.301, -1.363,
+    -1.424, -1.486, -1.547, -1.609, -1.671, -1.732, -1.794, -1.855,
+    -1.917, -1.598, -1.278, -0.959, -0.639, -0.319, 0.000, 0.319,
+    0.639, 0.959, 1.278, 1.597, 1.917, 2.030, 2.144, 2.257,
+    2.371, 2.484, 2.598, 2.711, 2.824, 2.938, 3.051, 3.165,
+    3.278, 2.929, 2.580, 2.231, 1.882, 1.533, 1.184, 0.836,
+    0.487, 0.138, -0.211, -0.560, -0.909, -0.910, -0.911, -0.911,
+    -0.912, -0.913, -0.914, -0.915, -0.916, -0.917, -0.917, -0.918,
+    -0.919, -0.742, -0.566, -0.389, -0.213, -0.036, 0.141, 0.317,
+    0.494, 0.670, 0.847, 1.024, 1.200, 1.377, 1.553, 1.730
 };
-inline constexpr double kRadHpHz = 98.56;      // radiation: high-pass corner (Hz; 0 none)
+inline constexpr double kRadHpHz = 99.11;      // radiation: high-pass corner (Hz; 0 none)
 inline constexpr int kRadHpStages = 2;          // its 2nd-order Butterworth sections
-inline constexpr double kRadShelfHz = 2781.3;  // radiation: high shelf
-inline constexpr double kRadShelfDb = -3.812;
-inline constexpr double kOutGain = 3.34128;      // board velocity (m/s) at the microphones to full scale
-inline constexpr double kKnockMass = 0.03431;     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)
+inline constexpr double kRadShelfHz = 2671.2;  // radiation: high shelf
+inline constexpr double kRadShelfDb = -4.877;
+inline constexpr double kOutGain = 3.50836;      // board velocity (m/s) at the microphones to full scale
+inline constexpr double kKnockMass = 0.03388;     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)
 inline constexpr double kPedalPress = 0.00765;   // kg m/s: the pedal's knock as the damper rail lifts (KB §10.15, tools/check_pedal.py)
 inline constexpr double kPedalRelease = 0.01920; // and as it lands
-inline constexpr double kPhantomBridge = 1.69676;  // the stretching's share reaching the bridge (down-bearing; tools/check_phantoms.py --write)
-inline constexpr double kKnockExp = 1.5052;       // its momentum goes as (hammer speed)^this (fitted)
+inline constexpr double kLongQ = 40.00;  // the bass strings' longitudinal modes' Q (tools/check_attack.py --write)
+inline constexpr double kPhantomBridge = 0.44887;  // the stretching's share reaching the bridge (down-bearing; tools/check_phantoms.py --write)
+inline constexpr double kKnockExp = 1.5464;       // its momentum goes as (hammer speed)^this (fitted)
 inline constexpr double kKnockTau = 0.00050;     // s: the strike's knock, a half-sine force pulse
 inline constexpr double kReleaseTau = 0.00230;   // s: the release's (softer: the key's felt rail, the damper's felt)
 
