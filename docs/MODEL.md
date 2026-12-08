@@ -310,9 +310,15 @@ fit over ±8 keys), because single keys are noisy and some are missing (no A0).
 
 ## Velocity
 
-Hammer speed = 4 m/s × (velocity / 110)^1.7, so velocity 30 strikes at 0.44 m/s, 64 at 1.6 and 110
-at 4: the Iowa fit's median pp, mf and ff (0.41, 1.58, 4). Velocity 127 is 5.1 m/s; the slowest blow
-is 0.05 m/s.
+Hammer speed = 4 m/s × (velocity / 110)^1.7 from velocity 30 up, so velocity 30 strikes at 0.44 m/s,
+64 at 1.6 and 110 at 4: the Iowa fit's median pp, mf and ff (0.41, 1.58, 4). Velocity 127 is 5.1 m/s.
+
+**Below pp** (milestone 9), the speed falls log-linearly to 0.25 m/s at velocity 1. The power law went
+to zero there: velocity 10 played 47 dB under ff and 20 played 32 dB under, so the bottom of a MIDI
+keyboard's touch came out silent (the owner: "the lower velocity values coming out silent"). Now,
+peak level re velocity 127, from velocity 1 / 30 / 64 / 110: C2 −31 / −25 / −12 / −2 dB, C4 −33 / −26
+/ −12 / −2.5, C6 −49 / −35 / −14 / −3 (the treble's pp → ff spans 33 dB, Iowa's 30). The pp, mf and ff
+of every fit and check are unchanged.
 
 ## Dampers (`tools/fit_damper.py`)
 
@@ -377,13 +383,48 @@ Two choices were made by measurement (`tools/measure_path.py`, below):
   28 dB loud where they fell on a mode (155 Hz on the 153 Hz mode). The path's cost fell slowly from
   2 to 10 % (17.5 / 17.1 / 16.7 k).
 
-**Smooth or resonant** (the **Body** parameter): the score (below) shows the generated modes cost
+**Smooth or resonant** (the **Body** parameter; since milestone 9 the smooth board has the modes'
+phase, below): the score (below) shows the generated modes cost
 more than they add. A generated board can't put its peaks where the Iowa board has its own, and the
 ear model scores a peak in the wrong place against the recording. On every third key, level-matched:
 milestone 3 47.5 %, the resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
 46.7 %. So the default is **Smooth**: the board's mean value at every frequency, which is what the
 path below is fitted with. **Resonant** keeps the modes (and their ring after the strike and the
 knocks) for the owner to judge by ear; its path is the smooth one's, ≈ 1–2 dB off.
+
+### The smooth board's phase (milestone 9; `tools/check_roughness.py`)
+
+The owner heard the bass's attack as very buzzy from about E3 down. The score has no term for that,
+but roughness does (Daniel & Weber, MoSQITo's `roughness_dw`; instrument-research docs/evaluation
+§6.4): at 70 dB SPL over the first 300 ms, the synth's attack measured 0.8–1.0 asper from G1 to A2
+against Iowa's 0.04–0.17, a median 4.1× Iowa's over E1–E4, and C4 up equal. Switching parameters
+one at a time found it: the phantoms, the felt layer, the knock, the unison, the bridge and the
+hardness changed nothing; the **resonant** body brought it to Iowa's (C2 0.17 against 0.14).
+
+The smooth board passed the bridge force to the microphones unchanged in phase, so each strike
+arrived as one phase-coherent pulse a period; in the bass two or three partials share a critical
+band and beat at f0 (30–100 Hz, where roughness peaks), fully modulated. A real board's transfer to
+a microphone is smooth only on average: its many modes scatter the partials' phases (which is what
+the resonant body's modes did). So the smooth board now keeps its mean magnitude and takes the
+generated plate's **phase**: each of its modes as an all-pass section (the mode's own pole,
+r e^{iθ}, η 5 % with its spread), every mode up to 1.1 kHz (the resonant board's 39) and every
+other one of the plate's modes above, to 5 kHz (≈ 70 more, one every ≈ 57 Hz), the same at both
+microphones. Generated, not measured: nothing recorded is in the path.
+
+| | attack roughness, synth / Iowa (median, E1–E4 mf and ff) |
+|---|---|
+| before | 4.1× |
+| after | 1.0× |
+
+Left: A2 and B2 (0.39 and 0.20 against 0.11 and 0.08 at ff). There the synth's partials 4–7 are
+within 5 dB of its loudest and its fundamental 8–14 dB down, where Iowa's are the other way round,
+so three partials share a band at 600–800 Hz: a spectral balance (strike point, the path's low end),
+not a phase. The score: the attack term better (46 → 43 %), the early and sustain terms worse
+(42 → 46, 62 → 68), the median 50.5 → 52.9 % (`tools/data/score_m9.json`): scattered phases move
+where each beat falls, which a frame-by-frame comparison counts against it, and the low band's group
+delay moves a little of the attack's energy into the early window. The largest drops are the bass's
+pp cases with the largest yardsticks (D♭2 pp). Cost: the cascade (≈ 110 sections, both microphones
+in one loop, on the shared output) takes the demo from ≈ 8.5× to 8× realtime.
 
 ## From the board to the microphones (`src/model/Radiation.h`, `tools/fit_path.py`)
 

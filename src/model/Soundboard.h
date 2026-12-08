@@ -30,6 +30,8 @@ namespace pm {
 
 inline constexpr int kBoardNodes = 10;      // drive points: 2 on the bass bridge, 6 on the treble, 2 at the keybed
 inline constexpr int kBoardMaxModes = 96;
+inline constexpr int kScatterMax = 224;       // the smooth board's all-pass sections: the plate's modes to kScatterTop
+inline constexpr double kScatterTop = 5000;   // Hz: as far as the strings' partials go (FreeStrings::kTopHz)
 inline constexpr int kBassBridgeLastKey = 40;   // MIDI: keys up to E2 cross over to the bass bridge
 
 struct BoardParams {
@@ -67,14 +69,24 @@ class Soundboard {
     uint32_t rng = p.seed;
     auto uniform = [&rng]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) * (1.0 / 16777216.0); };
     nModes_ = 0;
-    for (int i = 0; i < nc && nModes_ < kBoardMaxModes; ++i) {
+    nScatter_ = 0;
+    for (int i = 0; i < nc && nScatter_ < kScatterMax; ++i) {
       const double fp = cand[i].f * scale;
       const double f = std::sqrt(fp * fp + p.fLift * p.fLift);   // the plate on its foundation
-      if (f >= p.fTop) break;
+      if (f >= kScatterTop || f >= 0.45 * sr_) break;
       const double g = std::sqrt(-2 * std::log(uniform() + 1e-12)) * std::cos(2 * kPiB * uniform());
       const double eta = p.eta * std::exp(p.etaSpread * g);
       const double sigma = kPiB * f * eta;
       const std::complex<double> pole = std::exp(std::complex<double>(-sigma, 2 * kPiB * f) / sr_);
+      // every mode to fTop, and every other one above it to kScatterTop (one section every ≈ 57 Hz,
+      // closer than a bass key's partials: enough to scatter them, at half the cost), scatters the
+      // smooth board's phase; those below fTop are also the resonant board's modes
+      if (f < p.fTop || (i & 1)) {
+        apA1_[nScatter_] = -2 * pole.real();
+        apA2_[nScatter_] = std::norm(pole);
+        ++nScatter_;
+      }
+      if (f >= p.fTop || nModes_ >= kBoardMaxModes) continue;
       pr_[nModes_] = pole.real();
       pi_[nModes_] = pole.imag();
       freq_[nModes_] = f;
@@ -101,16 +113,19 @@ class Soundboard {
     const double w = std::tan(kPiB * p.fTop / sr_), k = 1.0 / (1.0 + std::sqrt(2.0) * w + w * w);
     hb0_ = k; hb1_ = -2 * k; hb2_ = k;
     ha1_ = 2 * (w * w - 1) * k; ha2_ = (1 - std::sqrt(2.0) * w + w * w) * k;
+    // the smooth board's phase (milestone 9): each of the plate's modes as an all-pass section, its pole the mode's
+    // own (r e^{i theta}): the mean magnitude, but the partials' phases scattered as the modes scatter
+    // them on the way to a microphone. The smooth board's output passed the strike through as one
+    // phase-coherent pulse a period, which in the bass (two or three partials to a critical band,
+    // beating at f0) measured 4-25x Iowa's roughness: the buzz the owner heard.
+    // (the sections are set with the modes above, continuing the plate's modes up to kScatterTop)
     clear();
   }
 
   // Resonant (the modes and the mean-value band above fTop) or smooth (the mean-value band at every
   // frequency). Switching clears the modes, so a resonant board starts at rest.
   void setModal(bool on) {
-    if (on != p_.modal) {
-      for (int m = 0; m < kBoardMaxModes; ++m) zr_[m] = zi_[m] = 0;
-      for (int c = 0; c < 2; ++c) hx1_[c] = hx2_[c] = hy1_[c] = hy2_[c] = 0;
-    }
+    if (on != p_.modal) clear();
     p_.modal = on;
   }
   bool modal() const { return p_.modal; }
@@ -118,6 +133,8 @@ class Soundboard {
   void clear() {
     for (int m = 0; m < kBoardMaxModes; ++m) zr_[m] = zi_[m] = 0;
     for (int c = 0; c < 2; ++c) hx1_[c] = hx2_[c] = hy1_[c] = hy2_[c] = 0;
+    for (int c = 0; c < 2; ++c)
+      for (int m = 0; m < kScatterMax; ++m) ap1_[c][m] = ap2_[c][m] = 0;
   }
 
   // Where key (MIDI) drives the board: two neighbouring nodes on its bridge and their weights, and
@@ -167,9 +184,31 @@ class Soundboard {
         outL[i] += float(l + crossover(0, hiL[i]));
         outR[i] += float(r + crossover(1, hiR[i]));
       } else {
-        outL[i] += hiL[i];
-        outR[i] += hiR[i];
+        double xl = hiL[i], xr = hiR[i];
+        scatter(xl, xr);
+        outL[i] += float(xl);
+        outR[i] += float(xr);
       }
+    }
+  }
+
+  // The smooth board's output path: the modes' all-pass cascade (transposed direct form II per
+  // section: H = (a2 + a1 z^-1 + z^-2) / (1 + a1 z^-1 + a2 z^-2)), the same at both microphones.
+  // Both microphones in one loop: independent chains, so their latencies overlap.
+  void scatter(double& xl, double& xr) {
+    double* __restrict l1 = ap1_[0];
+    double* __restrict l2 = ap2_[0];
+    double* __restrict r1 = ap1_[1];
+    double* __restrict r2 = ap2_[1];
+    for (int m = 0; m < nScatter_; ++m) {
+      const double a1 = apA1_[m], a2 = apA2_[m];
+      const double yl = a2 * xl + l1[m], yr = a2 * xr + r1[m];
+      l1[m] = a1 * (xl - yl) + l2[m];
+      r1[m] = a1 * (xr - yr) + r2[m];
+      l2[m] = xl - a2 * yl;
+      r2[m] = xr - a2 * yr;
+      xl = yl;
+      xr = yr;
     }
   }
 
@@ -251,6 +290,9 @@ class Soundboard {
   double drive_[kBoardNodes][kBoardMaxModes] = {};   // psi at the node / M / sr: one sample's impulse
   double mic_[2][kBoardMaxModes] = {};
   double zr_[kBoardMaxModes] = {}, zi_[kBoardMaxModes] = {};
+  double apA1_[kScatterMax] = {}, apA2_[kScatterMax] = {};       // the smooth board's all-pass sections
+  double ap1_[2][kScatterMax] = {}, ap2_[2][kScatterMax] = {};   // their state, per microphone
+  int nScatter_ = 0;
   double hi_[kBoardNodes][2] = {};
   double hb0_ = 1, hb1_ = 0, hb2_ = 0, ha1_ = 0, ha2_ = 0;
   double hx1_[2] = {}, hx2_[2] = {}, hy1_[2] = {}, hy2_[2] = {};

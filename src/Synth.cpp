@@ -23,13 +23,25 @@ constexpr int kKeys = 88;
 constexpr double kSpeedFF = 4.0;       // m/s: ff on the Iowa recordings (the hammer fit's convention)
 constexpr double kVelFF = 110.0 / 127; // the key velocity that plays ff
 constexpr double kTouchExp = 1.7;      // speed = 4 m/s (vel / ff)^1.7: pp (vel 30) 0.44, mf (64) 1.6 m/s
-constexpr double kMinSpeed = 0.05;     // m/s
+constexpr double kVelPP = 30.0 / 127;  // the key velocity that plays pp (Iowa's): the power law holds from here up
+constexpr double kSpeedSoftest = 0.25; // m/s at velocity 1: below pp the speed falls log-linearly to this
+                                       // (milestone 9: the power law went to zero, so velocity 10 played
+                                       // 47 dB under ff and the bottom of the touch was silent; now 1-127
+                                       // spans ≈ 30 dB in the middle)
 constexpr double kHammerKeyRatio = 5;  // the hammer moves ≈ 5x faster than the key (KB §3.3)
 constexpr double kUndampedReturn = 0.02;  // s: an undamped key's return to its rail after key-up
 constexpr double kDamperMass = 0.025;  // kg: a damper head, its wire and lead (grands: ≈ 20-30 g)
 constexpr double kDamperSpeed = 0.31;
 constexpr double kLongitudinalRatio = 15;   // the first longitudinal mode over f0 (KB §2.5: 12.7-20; E1 14.6): EA = r^2 T
 constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the phantoms are the bass's, KB §10.7)
+// The hammer's speed (m/s) for a key velocity (0-1): Iowa's pp, mf and ff at 30, 64 and 110 by the
+// power law, and below pp log-linear down to the softest touch at velocity 1.
+double hammerSpeed(double vel) {
+  const double vpp = kSpeedFF * std::pow(kVelPP / kVelFF, kTouchExp);
+  if (vel >= kVelPP) return kSpeedFF * std::pow(vel / kVelFF, kTouchExp);
+  const double t = std::clamp((vel * 127 - 1) / (kVelPP * 127 - 1), 0.0, 1.0);
+  return kSpeedSoftest * std::pow(vpp / kSpeedSoftest, t);
+}
 // A nominal grand's speaking length (m): 0.62 at C4, x 2^(-0.95/12) a semitone up, the bass foreshortened
 // to 1.65 at A0 (its shape along the keyboard is what matters: the bridge's share is fitted)
 double speakingLength(int key) {
@@ -373,7 +385,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     if (soft > 1) soft /= 127;
     if (soft >= 0.5 && T::kStrings[i] >= 2) h.uneven[T::kStrings[i] - 1] = -1;   // una corda: the action shifted,
                                                                                   // the hammer misses a string
-    const double v = std::max(kMinSpeed, kSpeedFF * std::pow(vel / kVelFF, kTouchExp));
+    const double v = hammerSpeed(vel);
     str.strike(h, v);
     kb = synth.board.keybed(key);
     // the key's speed at the bottom: the hammer's / 5 at ff, less in proportion at softer touches,

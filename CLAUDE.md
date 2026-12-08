@@ -100,8 +100,9 @@ python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's
 python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
 python3 -I tools/check_pedal.py ../instrument-research build     # the sustain pedal against VCSL's pedal-up/down sets (--knock [--write]: the pedal's knock)
 python3 -I tools/check_phantoms.py ../instrument-research build    # bass phantom partials against Iowa (--step=2 quicker; --write fits the bridge's share)
+python3 -I tools/check_roughness.py ../instrument-research build   # the attack's roughness (the buzz) against Iowa (pip install mosqito)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
-python3 -I tools/score.py --compare tools/data/score_m8.json x.json   # against the last milestone's score
+python3 -I tools/score.py --compare tools/data/score_m9.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

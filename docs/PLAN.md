@@ -187,6 +187,7 @@ measurements in its PR description.
 | 7 | **Bass and variants** — *first part done*: phantom partials from the string's stretching (below C5, every string and polarisation, the bridge's share fitted to Iowa: mf and ff within 2 dB). Left: the longitudinal mode's resonance (the fitted share of 1.7 suggests it), Iowa's pp phantoms (as strong as ff's, which a square law can't give), Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
 | 8 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
 | 8 | **The sustain, and judging it** — *first part done*: the bridge trimmed key by key through the synth against Iowa's decays (`tools/check_decay.py --write`), the bass left as it was, the conductance's slope above 1.1 kHz refitted, the path and knock refitted. Next: the treble's brightness (partials 2–4 10–14 dB strong, more exposed now), the unison's upper-partial beating, then the score itself (below) | The sustain's mid band within ≈ 5 % of Iowa's at ff in every register (bass −11 %: left, see MODEL.md); the owner hears a fuller sustain |
+| 9 | **The attack** — *first part done* (the owner: buzzy from E3 down, little change of tone with velocity, soft velocities silent): the smooth board takes the generated plate's phase (attack roughness 4.1× Iowa's → 1.0×, `tools/check_roughness.py`); below pp the hammer's speed falls log-linearly to 0.25 m/s, not to zero. Found and next: **the bass's longitudinal modes** (KB §2.5; Bank & Sujbert): Iowa's attack gains 25–29 dB of share at 1–4 kHz from pp to ff in the bass, the synth's 7–12, while the partials' own change matches to n = 24; the stretching (milestone 7) rings them at k·f_L for tens of ms, as the square of the blow. Then A2–B2's spectral balance (partials 4–7 strong, the fundamental weak) | Attack roughness within ≈ 1.5× Iowa's E1–E4; the attack's pp → ff change at 1–4 kHz within ≈ 5 dB of Iowa's in every register; velocity 1 audible |
 | later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
 
 ## 6. Speed budget
@@ -194,6 +195,8 @@ measurements in its PR description.
 The plugin's speed is the target; the browser is a demo and preview, and its speed is reported but
 never decides how the model is built (§1).
 
+- **Measured at milestone 9** (the smooth board's all-pass phase, on the shared output): the demo
+  8.5× → 8×, the glissando 2×.
 - **Measured at milestone 7** (the stretching): ≈ 5 % on the demo (9.0× → 8.5× on that session's
   machine, where the milestone-6 build measured 9×); the glissando 2×.
 - **Measured at milestone 6**: 2.5× on the pedalled glissando, 10× on the demo, 12.5× on one note let go
