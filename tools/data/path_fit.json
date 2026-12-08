@@ -14,16 +14,26 @@
   108
  ],
  "gain_db": [
-  1.234,
-  -1.178,
-  -1.917,
-  1.917,
-  3.278,
-  -0.909,
-  -0.919,
-  1.73
+  0.851,
+  -1.564,
+  -2.304,
+  1.538,
+  2.905,
+  -1.378,
+  -0.451,
+  6.315
  ],
- "out_gain": 3.50836,
+ "out_gain": 3.66738,
  "ref_db": 4.81,
- "note": "tools/fit_path.py on path_m10.csv: c 15.71 dB; ref_db, the median key's power at milestone 3 (recording - synth)"
+ "tilt_db": [
+  0.0,
+  0.0,
+  0.0,
+  -0.688,
+  -2.036,
+  -3.752,
+  -5.211,
+  -6.36
+ ],
+ "note": "tools/fit_path.py on path_m11b.csv: c 16.10 dB; ref_db, the median key's power at milestone 3 (recording - synth)"
 }

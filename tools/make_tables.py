@@ -254,6 +254,7 @@ def main(research, out):
 
     pfit = load_path_fit()
     path_gain = np.interp(KEYS, pfit["gain_anchors"], pfit["gain_db"])
+    path_tilt = np.interp(KEYS, pfit["gain_anchors"], pfit.get("tilt_db", [0.0] * len(pfit["gain_anchors"])))
 
     names = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
     def arr(name, v, fmt, doc):
@@ -304,6 +305,7 @@ def main(research, out):
     h.append(arr("kFeltLayerHz", felt_hz, "%.1f", "the felt layer's resonance on its underfelt (Hz), tools/data/hammer_fit.json"))
     h.append(arr("kStringMass", Ms, "%.6f", "struck strings' total mass (kg) = hammer mass / fitted ratio"))
     h.append(arr("kPathGainDb", path_gain, "%.3f", "each key's gain from the board to the microphones (dB): tools/data/path_fit.json"))
+    h.append(arr("kPathTiltDb", path_tilt, "%.3f", "each key's own high shelf on its way to the microphones, at kRadShelfHz (dB): tools/data/path_fit.json (milestone 11)"))
     h.append(f"inline constexpr double kRadHpHz = {pfit['hp_hz']:.2f};      // radiation: high-pass corner (Hz; 0 none)\n")
     h.append(f"inline constexpr int kRadHpStages = {int(pfit['hp_stages'])};          // its 2nd-order Butterworth sections\n")
     h.append(f"inline constexpr double kRadShelfHz = {pfit['shelf_hz']:.1f};  // radiation: high shelf\n")
