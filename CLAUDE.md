@@ -18,7 +18,9 @@ comes after.
   path — no samples, recorded strikes or soundboard responses, no noise shaped
   from recordings. Recordings only fit parameters and score the result. If a
   weakness looks unfixable that way, raise it with the owner; don't work
-  around it quietly.
+  around it quietly. The one exception so far, the owner's decision: the
+  hammer's fitted voicing per register (`tools/fit_voicing.py`, MODEL.md),
+  numbers fitted to Iowa, not physics.
 - **Data** comes from [10d6/instrument-research](https://github.com/10d6/instrument-research)
   (the KB is `docs/piano/piano_physical_modeling_kb.md`; measurements in
   `data/struck_string_measurements/`; Iowa audio in `audio/iowa_mis/piano/`).
@@ -96,6 +98,7 @@ python3 -I tools/check_decay.py ../instrument-research build     # two-stage dec
 python3 -I tools/fit_damper.py ../instrument-research build      # the damper against the VCSL Steinway B's releases (--grid: other splits)
 python3 -I tools/measure_path.py ../instrument-research build x.csv --dyn=pp,mf,ff   # strings → microphones: Iowa's partials less the synth's (~1 min)
 python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2 --tilt --keep-filter   # gain and shelf per key (the level stays milestone 3's: ref_db; without --keep-filter the global filter too)
+python3 -I tools/fit_voicing.py x.csv                            # the hammer's fitted voicing per register (the owner's decision: a fit, not physics; --write)
 python3 -I tools/fit_knock.py ../instrument-research build --write   # the key's knock (Iowa's treble attacks); the release's against VCSL
 python3 -I tools/fit_strike.py x.csv                             # the strike point from Iowa's missing partials (--write applies it)
 python3 -I tools/check_pedal.py ../instrument-research build     # the sustain pedal against VCSL's pedal-up/down sets (--knock [--write]: the pedal's knock)

@@ -28,9 +28,10 @@ in the attack where the bass's at the same frequencies were right (Iowa's microp
 ±15 dB on single keys, KB §6). The synth applies it to each voice's sound on its way to the output only
 (the force on the board and the strings is the string's).
 
---keep-filter holds the global high-pass and shelf at the measurement's, fitting the gains (and tilt).
+--keep-filter holds the global high-pass and shelf at the measurement's, fitting the gains (and tilt);
+--keep-tilt holds the per-key shelf too (after a change to the source: the gains only).
 
-Usage: python3 -I tools/fit_path.py <path.csv> <out.json> [--ref=<ref_path.csv>] [--stages=1,2] [--tilt] [--keep-filter]
+Usage: python3 -I tools/fit_path.py <path.csv> <out.json> [--ref=<ref_path.csv>] [--stages=1,2] [--tilt] [--keep-filter] [--keep-tilt]
   --ref  a reference path (milestone 3's strings) for the output level; without it, the reference
          level stored in <out.json> (ref_db) is kept
 License: MIT.
@@ -155,7 +156,8 @@ def main():
     f, k, P = d.f_hz.values, d.midi.values.astype(float), d.P.values
     K = np.array([np.interp(k, ANCHORS, np.eye(len(ANCHORS))[i]) for i in range(len(ANCHORS))]).T
 
-    TILT = "--tilt" in sys.argv
+    TILT = "--tilt" in sys.argv and "--keep-tilt" not in sys.argv
+    KEEP_TILT = "--keep-tilt" in sys.argv   # the per-key shelf as measured with (gains only)
     NA = len(ANCHORS) - 1
     # the tilt's anchors below this key stay 0: the bass's attack matched without one (milestone 10),
     # and fitted there, from the partials' onset levels, it made the bass's pp 19-24 dB too bright
@@ -176,6 +178,8 @@ def main():
         m = c + radiation_db(f, hp, st, shf, shd) + K @ g
         if TILT:
             m = m + shelf_db(f, shf, K @ tilt_curve(x[4 + NA:]))
+        elif KEEP_TILT:
+            m = m + shelf_db(f, shf, T["tilt"][k.astype(int) - 21])
         return m
 
     best = None
@@ -208,6 +212,8 @@ def main():
     hp, shf, shd = r.x[:3]
     if TILT:
         tilt_a = tilt_curve(r.x[4 + NA:])
+    elif KEEP_TILT:
+        tilt_a = np.interp(ANCHORS, np.arange(21, 109), T["tilt"])
     else:
         tilt_a = np.zeros(len(ANCHORS))
     tilt_key = lambda m: np.interp(m, ANCHORS, tilt_a)

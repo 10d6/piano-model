@@ -374,6 +374,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
                            (sp.Ms / sp.strings) / speakingLength(key)
                      : 0.0;
     sp.longRatio = sp.phantom != 0 ? kLongitudinalRatio : 0.0;   // milestone 10
+    sp.voicing = T::kVoicingDbOct[i];                            // milestone 11: fitted, not physics
     sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
