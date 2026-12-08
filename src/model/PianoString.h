@@ -81,6 +81,8 @@ struct StringParams {
   double detune[kMaxStrings] = {0, 0, 0};   // cents: each string's tuning re f0
   double phantom = 0;      // N/m^2: the stretching's tension on the bridge per sum of n^2 q_n^2 (0: none).
                            // Its 2 f_n components are the bass's phantom partials (KB §2.5, milestone 7)
+  double longRatio = 0;    // the first longitudinal mode over f0 (0: the stretching stays quasi-static)
+  double longQ = 30;       // the longitudinal modes' Q (milestone 10)
   const double* gRatio = nullptr;           // per partial: the bridge's conductances x this (the board's
                                             // Re Y at the partial over its mean); null: 1
   double bDev[kMaxStrings] = {0, 0, 0};     // each string's inharmonicity re B (fraction): partial n's
@@ -119,13 +121,30 @@ class PianoString {
  public:
   void prepare(double sampleRate, double strikeRate = 192000.0) {
     sr_ = sampleRate;
-    stCoef_ = 1 - std::exp(-2 * kPi * 20.0 / sampleRate);
+    stCoef_ = 1 - std::exp(-2 * kPi * 20.0 / sampleRate);   // (setup sets it per key: f0 / 2)
     sub_ = std::max(1, int(std::ceil(strikeRate / sampleRate - 1e-9)));
   }
 
   // (Re)build the modes for these parameters. Mode state is kept (a ringing key can be re-voiced).
   void setup(const StringParams& s) {
     sp_ = s;
+    // the stretching's slow part (its step at the strike and its envelope) is a load the board barely
+    // radiates: high-passed at f0 / 2, below its lowest components (the difference tones near f0).
+    // At 20 Hz it reached the output as a thump growing as the square of the blow (milestone 10)
+    stCoef_ = 1 - std::exp(-2 * kPi * 0.5 * s.f0 / sr_);
+    nLong_ = nLongAll_ = 0;
+    if (s.phantom != 0 && s.longRatio > 0) {   // longitudinal modes below 5 kHz (where the partials stop)
+      const double fl = s.longRatio * s.f0;
+      const double hr = sr_ / kLongDecim;   // the modes run at a third of the rate
+      nLong_ = nLongAll_ = std::clamp(int(std::min(5000.0, 0.4 * hr) / fl), 0, kMaxLong);
+      for (int k = 1; k <= nLong_; ++k) {
+        const double w = 2 * kPi * fl * k, sig = w / (2 * s.longQ);
+        const double r = std::exp(-sig / hr), wd = std::sqrt(std::max(0.0, w * w - sig * sig));
+        la1_[k] = 2 * r * std::cos(wd / hr);
+        la2_[k] = r * r;
+        lb_[k] = 1 - la1_[k] + la2_[k];   // unity at DC: below f_L, w_k follows g_k
+      }
+    }
     ns_ = std::clamp(s.strings, 1, kMaxStrings);
     nc_ = 2 * ns_;
     ms_ = s.Ms / ns_;
@@ -181,6 +200,8 @@ class PianoString {
 
   // Strike the strings now with this hammer at speed v (m/s). Ringing strings are struck as they are.
   void strike(const HammerParams& h, double v) {
+    nLong_ = nLongAll_;   // a new blow rings them again
+    lPeak_ = 0;
     normalize();
     hm_ = h;
     const double K = h.mass * h.a / std::pow(kFeltD0, h.p) / ns_;
@@ -237,6 +258,7 @@ class PianoString {
       if (striking) y = stepStrike();
       else y = stepFree();
       if (sp_.phantom != 0) y += stretching(!striking);   // the state as the output saw it
+      if (nLong_ > 0) y += longitudinal();
       if (vExt && vExt[i] != 0) drive(vExt[i] / scale_);   // the state is stored over scale_
       scale_ *= extra_;
       out[i] += float(gain * scale_ * y);
@@ -305,6 +327,9 @@ class PianoString {
     extra_ = 1;
     gv_ = gh_ = 1;
     stLow_ = 0;
+    for (int k = 0; k <= kMaxLong; ++k) lw1_[k] = lw2_[k] = lg_[k] = 0;
+    lPhase_ = kLongDecim - 1;   // the first sample computes
+    lOut_ = lSlope_ = lPeak_ = 0;
     hammerOn_ = false;
     top_ = 0;
   }
@@ -423,6 +448,59 @@ class PianoString {
     const double t = sp_.phantom * e * scale_;   // the output gets x scale_ once more in process
     stLow_ += stCoef_ * (t - stLow_);
     return t - stLow_;
+  }
+
+  // The longitudinal modes (milestone 10; KB §2.5, Bank & Sujbert 2005). The stretching's force along
+  // the string, (ES/2) d/dx (y_x^2), projected on longitudinal mode k (sin k pi x / L) gathers the
+  // partial pairs n, n + k and n, k - n: S_k = 2 sum n (n+k) y_n y_{n+k} + sum_{n<k} n (k-n) y_n y_{k-n}
+  // (each polarisation, each string: a unison's longitudinal modes share a frequency, so one
+  // resonator per k takes them all). Mode k's bridge force, quasi-statically, is g_k = -(-1)^k P S_k
+  // (P = sp_.phantom), and summed over k that is the uniform stretching above; so only each mode's
+  // departure from it is added here: w_k rings at k f_L with Q, driven to g_k, and w_k - g_k goes to
+  // the bridge. Below f_L it is ≈ 0 (the phantoms stay stretching()'s); at the strike, the tension's
+  // sudden rise rings the modes for tens of ms, as the square of the blow.
+  double longitudinal() {
+    if (++lPhase_ < kLongDecim) return lOut_ + lSlope_ * lPhase_ / kLongDecim;   // computed every 3rd sample
+    lPhase_ = 0;                                                                   // and interpolated
+    const double s2 = scale_ * scale_;
+    const int nt = std::min(top_, kLongPartials);
+    double S[kMaxLong + 1] = {};   // all the lags in one pass: independent accumulators
+    double u[kLongPartials + kMaxLong] = {};   // zero past nt, so u[i + k] needs no test
+    for (int c = 0; c < nc_; ++c) {   // u_n = n y_n: S_k = 2 sum u_n u_{n+k} + sum_{n<k} u_n u_{k-n}
+      const double* __restrict re = re_[c];
+      for (int i = 0; i < nt; ++i) u[i] = (i + 1.0) * re[i];
+      double a[kMaxLong] = {};
+      const int nl = nLong_;
+      for (int i = 0; i < nt; ++i) {
+        const double ui = u[i];
+        for (int k = 0; k < nl; ++k) a[k] += ui * u[i + k + 1];   // independent accumulators
+      }
+      for (int k = 1; k <= nLong_; ++k) {
+        double sum = 0;
+        for (int i = 0; i < k - 1; ++i) sum += u[i] * u[k - 2 - i];
+        S[k] += 2 * a[k - 1] + sum;
+      }
+    }
+    double out = 0, drive = 0;
+    for (int k = 1; k <= nLong_; ++k) {
+      double g = ((k & 1) ? 1.0 : -1.0) * sp_.phantom * S[k] * s2;   // -(-1)^k P S_k (N)
+      if (std::abs(g) < 1e-30) g = 0;
+      drive += std::abs(g);
+      double w = la1_[k] * lw1_[k] - la2_[k] * lw2_[k] + lb_[k] * lg_[k];
+      if (std::abs(w) < 1e-30) w = 0;   // no denormals as a note dies away
+      lw2_[k] = lw1_[k];
+      lw1_[k] = w;
+      out += w - lg_[k];
+      lg_[k] = g;
+    }
+    // Quadratic in the motion: once the drive is 60 dB under its peak (the strings 30 dB down), what
+    // the modes add is inaudible, and they stop being computed (as a partial is culled)
+    lPeak_ = std::max(lPeak_, drive);
+    if (!hammerOn_ && drive < 1e-3 * lPeak_) nLong_ = 0;
+    out /= scale_;   // process multiplies by scale_
+    lSlope_ = out - lOut_;
+    lOut_ = out;
+    return out;
   }
 
   // The output: the partials' terms summed in order.
@@ -562,7 +640,15 @@ class PianoString {
   double n2_[kMaxModes] = {};       // n^2
   double st_[kMaxModes] = {};       // each partial's n^2 q^2 (summed over components) after a free step
   double stretch_ = 0;
-  double stLow_ = 0, stCoef_ = 0;   // the stretching's slow part (one pole, 20 Hz)
+  double stLow_ = 0, stCoef_ = 0;   // the stretching's slow part (one pole, f0 / 2)
+  // longitudinal modes; the partials that drive them (a struck string's displacement falls ≈ 1/n^2, so
+  // n y_n's lag products converge fast: partials 1-24 carry nearly all of S_k); computed at a third of
+  // the rate (16 kHz at 48: the modes stop at 5 kHz), the output interpolated between
+  static constexpr int kMaxLong = 8, kLongPartials = 24, kLongDecim = 3;
+  int nLong_ = 0, nLongAll_ = 0, lPhase_ = 0;   // the modes computed now; the key's
+  double lOut_ = 0, lSlope_ = 0, lPeak_ = 0;
+  double la1_[kMaxLong + 1] = {}, la2_[kMaxLong + 1] = {}, lb_[kMaxLong + 1] = {};
+  double lw1_[kMaxLong + 1] = {}, lw2_[kMaxLong + 1] = {}, lg_[kMaxLong + 1] = {};
   double drr_[kMaxModes] = {}, dri_[kMaxModes] = {};   // the bridge's drive per partial (delay-turned)
   int driveDelay_ = 0;
   double y_[kMaxModes] = {};       // each partial's output term this step

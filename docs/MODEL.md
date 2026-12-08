@@ -602,9 +602,9 @@ string's. EA is set by the first longitudinal mode at 15 × f0 (KB §2.5: 12.7�
 T; the speaking length is a nominal grand's (0.62 m at C4, foreshortened to 1.65 m at A0). The one
 free number is how much of the tension change reaches the bridge as a vertical force
 (`kPhantomBridge`), fitted by `tools/check_phantoms.py --write` so the phantoms' median level re
-partial 2n over pp/mf/ff matches Iowa's. It came out **1.7**: more than the whole change, so the
-plain stretching undershoots; the longitudinal mode's own resonance (which lifts the components near
-15 f0, not modelled yet) is the likely difference.
+partial 2n over pp/mf/ff matches Iowa's. It came out **1.7** at milestone 7: more than the whole
+change, so the plain stretching undershot; with the longitudinal modes' resonance in (milestone 10,
+below) it is **0.45**, a share a real bridge can pass.
 
 The check renders Iowa's bass keys (those `piano_partials.py` counts phantoms on, below 220 Hz), adds
 white noise as far below each render's peak as the recording's floor is below its own, and runs the
@@ -624,6 +624,55 @@ weaker per 6 dB of blow). Iowa's bass pp recordings are also the score's outlier
 10–40× the rest), so their lines may be partly the room's; not chased. The perceptual score is
 unchanged (49.7 % → 49.7 % as played over every key and dynamic, `tools/data/score_m7.json`), and the
 physics checks confirm the 2 f_1 line (40 dB above f_2 on a stiff test string) and the square law.
+(Milestone 10's figures, with the longitudinal modes: pp 1.0 / 0.0, −12.2 / −16.7; mf 7.0 / 4.0,
+−19.0 / −20.4; ff 12.5 / 13.0, −13.7 / −13.2 dB. The pp level closer by 5 dB.)
+
+## The longitudinal modes (milestone 10; `tools/check_attack.py`)
+
+The stretching above is quasi-static: the tension rises along the whole string at once. In fact it
+drives the string's longitudinal modes (KB §2.5; Bank & Sujbert 2005): the force along the string,
+(ES/2) ∂x(y_x²), projected on longitudinal mode k (sin kπx/L) gathers the partial pairs n, n + k and
+n, k − n, S_k = 2 Σ u_n u_{n+k} + Σ_{n<k} u_n u_{k−n} with u_n = n y_n (both polarisations, each string;
+a unison's longitudinal modes share a frequency, so one resonator per k takes them all). Mode k's
+bridge force, quasi-statically, is −(−1)^k P S_k (P the stretching's constant, the same bridge share);
+so only each mode's departure from that is added: a resonator at k·f_L (f_L = 15 f0, KB §2.5) driven
+to it, and its difference to the bridge. Below f_L that is ≈ 0 and the phantoms stay the stretching's;
+at the blow the tension's sudden rise rings the modes for tens of ms, as the square of the blow;
+near f_L the strings' own sum and difference tones keep driving them (KB's formant-like colour).
+Every key below C5, the modes up to 5 kHz (8 at most: A0's 412 Hz to 3.3 kHz, C3's 1.96 and 3.9 kHz).
+
+- **Fitted**: the shared bridge share against Iowa's phantoms (check_phantoms.py: 1.7 → 0.45), then
+  the modes' Q against how the attack's tone changes from pp to ff (check_attack.py: Q 10–80 all
+  land within ≈ 1 dB, so Q isn't pinned; 40 kept).
+- **The physics checks**: the modes ring at f_L, 22 dB above 0.3 f_L; twice the blow, the note up
+  6.1 dB and the ring up 12.2.
+- **Cost**: partials 1–24 drive them (the products u_n u_{n+k} fall as 1/n²), computed every third
+  sample (16 kHz: the modes stop at 5 kHz) with all lags in one pass, and stopped once their drive is
+  60 dB under its peak (the strings 30 dB down: inaudible, as a partial is culled). On one (slower,
+  noisy) machine, best of three, main against the branch, over two sessions: the demo 0–7 % slower
+  (6.8–7.1× realtime), the pedalled glissando 5–12 % (1.6–1.8× → 1.45–1.65×).
+- **Roughness** unchanged (attack median 1.0× Iowa's); score better on 171 of 249 cases, the median
+  52.9 → 52.7 % (`tools/data/score_m10.json`), the worst case +1.1.
+
+**What they don't do**: close the attack's brightening. `check_attack.py` (each key's first 80 ms,
+energy share per octave, ff less pp, Iowa against the synth) before and after, at 1–4 kHz:
+
+| keys | 1–2 kHz: Iowa / before / after | 2–4 kHz: Iowa / before / after |
+|---|---|---|
+| A0–E2 | +25 / +20 / +21 | +28 / +21 / +24 |
+| F2–E3 | +22 / +21 / +21 | +30 / +33 / +33 |
+| F3–E4 | +14 / +7 / +6 | +29 / +29 / +29 |
+| F4–C6 | +15 / +14 / +14 | +17 / +20 / +20 |
+
+(4–8 kHz isn't comparable: Iowa's pp there is its noise floor.) With the bridge share free, the
+stretching at 1.7 brought the bass's 1–4 kHz within 1 dB, but put the phantoms 7 dB too loud: the
+phantoms are the measurement that pins the share, so it stays at 0.45, and the bass's attack stays
+≈ 4 dB short of Iowa's brightening, F3–E4's 1–2 kHz 8 dB. Found on the way: in F3–E4 the attack's
+share below 125 Hz grows 11–16 dB from pp to ff where Iowa's grows ≈ 1: the **key's knock** (with
+key noise off, −4 to −7); its 0.5 ms pulse is fitted on the treble's attacks (fit_knock.py) and in
+the tenor its low end comes through. And the stretching's slow part (the strike's step, the
+envelope) is now high-passed at f0 / 2, not 20 Hz: no measurable change, but a slow load isn't
+something the board radiates.
 
 ## Output
 
