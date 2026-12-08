@@ -31,6 +31,7 @@ class FreeStrings {
   static constexpr double kTopHz = 5000;
   static constexpr int kMaxModes = 6144;
   static constexpr int kNodes = 16;
+  static constexpr int kDecimate = 4;
 
   struct Key {
     double f0 = 100, B = 0, b1 = 0.5, b3 = 0, Ms = 0.01;   // as StringParams (Ms: the unison's total)
@@ -44,6 +45,11 @@ class FreeStrings {
 
   void prepare(double sampleRate) {
     sr_ = sampleRate;
+    dec_ = sampleRate >= 40000 ? kDecimate : (sampleRate >= 20000 ? 2 : 1);
+    phase_ = 0;
+    for (int s = 0; s < kNodes; ++s) { acc_[s] = 0; for (auto& r : vRing_[s]) r = 0; }
+    time_ = 0;
+    for (int k = 0; k < kKeys; ++k) fNow_[k] = fLast_[k] = 0;
     for (int k = 0; k < kKeys; ++k) { first_[k] = 0; count_[k] = 0; free_[k] = 0; active_[k] = false; lift_[k] = -1; }
     nModes_ = 0;
   }
@@ -52,7 +58,7 @@ class FreeStrings {
   // the state; call when the tuning or the strings change, not while playing.
   void build(const Key* keys) {
     int m = 0;
-    const double dt = 1.0 / sr_;
+    const double dt = dec_ / sr_;   // the bank's step
     for (int k = 0; k < kKeys; ++k) {
       key_[k] = keys[k];
       first_[k] = m;
@@ -62,7 +68,7 @@ class FreeStrings {
       for (int n = 1; n <= kMaxPartials && m + nsAll <= kMaxModes; ++n) {
         const int ns = n <= kPerString ? nsAll : 1;
         const double stiff = 1 + K.B * n * n, f = n * K.f0 * std::sqrt(stiff);
-        if (f >= std::min(kTopHz, 0.45 * sr_) && n > 1) break;
+        if (f >= std::min(kTopHz, 0.45 * sr_ / dec_) && n > 1) break;
         const double sign = (n % 2) ? -1.0 : 1.0;                  // as PianoString's kappa
         for (int j = 0; j < ns; ++j) {
           const double fj = f * std::pow(2.0, K.detune[j] / 1200) *
@@ -79,6 +85,8 @@ class FreeStrings {
         }
       }
       count_[k] = m - first_[k];
+      S_[k] = 0;
+      for (int j = first_[k]; j < m; ++j) S_[k] += out_[j] * drv_[j];
     }
     nModes_ = m;
     for (int k = 0; k < kKeys; ++k) { active_[k] = false; lift_[k] = -1; }
@@ -97,7 +105,7 @@ class FreeStrings {
     if (K.damper <= 0) lift = 1;
     if (lift != lift_[k]) {
       const double down = 1 - std::clamp(lift, 0.0, 1.0);
-      extra_[k] = std::exp(-down * down * K.damper / sr_);
+      extra_[k] = std::exp(-down * down * K.damper * dec_ / sr_);
       lift_[k] = lift;
     }
     free_[k] = lift > 0 ? 1 : 0;
@@ -107,41 +115,37 @@ class FreeStrings {
   // n samples. nodeF: the voices' forces at the bridge nodes (N); nodeG: the bridge's conductance at
   // each (s/kg). Writes each active key's force on the bridge (N) into outF[key] (the caller sends it
   // into the board through the key's own path, as a voice's).
-  // vOut (optional): the bridge's velocity at each node, per sample (m/s), for the struck strings.
-  void process(const float* const* nodeF, const double* nodeG, int nNodes, int n, float* const* outF,
-               float* const* vOut = nullptr) {
+  // n samples. nodeF: the voices' forces at the bridge nodes (N); nodeG: the bridge's conductance at
+  // each (s/kg). Writes each active key's force on the bridge (N) into outF[key], one step late (the
+  // caller sends it into the board through the key's own path). The bank's share of the bridge's
+  // velocity at each node, at its true time, is bankVelocity() once the step holding it is done (at
+  // most kDecimate samples later).
+  void process(const float* const* nodeF, const double* nodeG, int nNodes, int n, float* const* outF) {
+    nNodes_ = nNodes;
+    for (int s = 0; s < nNodes; ++s) g_[s] = nodeG[s];
     for (int i = 0; i < n; ++i) {
-      double v[kNodes];
-      for (int s = 0; s < nNodes; ++s) v[s] = nodeG[s] * (nodeF[s][i] + prev_[s]);
-      if (vOut)
-        for (int s = 0; s < nNodes; ++s) vOut[s][i] = float(v[s]);
-      for (int s = 0; s < nNodes; ++s) prev_[s] = 0;
-      for (int k = 0; k < kKeys; ++k) {
-        if (!active_[k]) continue;
-        const Key& K = key_[k];
-        const double vk = K.w0 * v[K.n0] + K.w1 * v[K.n1];
-        const double g = extra_[k];
-        double f = 0;
-        const int a = first_[k], b = a + count_[k];
-        for (int m = a; m < b; ++m) {
-          const double zr = g * (cr_[m] * zr_[m] - ci_[m] * zi_[m]) - drv_[m] * vk;
-          const double zi = g * (cr_[m] * zi_[m] + ci_[m] * zr_[m]);
-          zr_[m] = zr; zi_[m] = zi;
-          f += out_[m] * zr;
-        }
-        prev_[K.n0] += K.w0 * f;
-        prev_[K.n1] += K.w1 * f;
-        outF[k][i] = float(f);
-      }
+      const double a = double(phase_) / dec_;
+      for (int k = 0; k < kKeys; ++k)
+        if (active_[k]) outF[k][i] = float(fLast_[k] + a * (fNow_[k] - fLast_[k]));
+      for (int s = 0; s < nNodes; ++s) acc_[s] += nodeF[s][i];
+      ++time_;
+      if (++phase_ < dec_) continue;
+      phase_ = 0;
+      step();
     }
     // keys whose strings are back at rest (damped, or never driven) stop being computed
     for (int k = 0; k < kKeys; ++k) {
       if (!active_[k] || free_[k]) continue;
       double e = 0;
       for (int m = first_[k]; m < first_[k] + count_[k]; ++m) e = std::max(e, zr_[m] * zr_[m] + zi_[m] * zi_[m]);
-      if (e < kRest * kRest) { clearKey(k); active_[k] = false; }
+      if (e < kRest * kRest) { clearKey(k); active_[k] = false; fNow_[k] = fLast_[k] = 0; }
     }
   }
+
+  // The bank's share of the bridge's velocity at node s at sample time t (as counted by process()),
+  // for t at least kDecimate samples old (m/s).
+  double bankVelocity(int s, long t) const { return vRing_[s][t & (kRing - 1)]; }
+  long time() const { return time_; }
 
   bool active(int k) const { return active_[k]; }
   int modes() const { return nModes_; }
@@ -156,17 +160,91 @@ class FreeStrings {
   static constexpr double kPi = 3.14159265358979323846;
   static constexpr double kRest = 1e-12;   // m: below this a damped key's strings stop being computed
 
+  // One step of the bank at its own rate. Every string at a node drains through the same bridge, and
+  // together they load it heavily: the bridge's velocity at the step's end is solved with them
+  // (implicitly: (I + G C) v = G (F + A), a few nodes), which keeps the step stable and passive.
+  //   A_k: key k's force from its partials turned by the step; S_k: sum of out_m drv_m (its partials'
+  //   drive into force); C = sum_k S_k w_k w_k^T over the keys' node weights.
+  void step() {
+    double fb[kNodes] = {}, A[kNodes] = {}, C[kNodes][kNodes] = {};
+    for (int k = 0; k < kKeys; ++k) {
+      if (!active_[k]) { ak_[k] = 0; continue; }
+      const Key& K = key_[k];
+      fb[K.n0] += K.w0 * fNow_[k];
+      fb[K.n1] += K.w1 * fNow_[k];
+      const double g = extra_[k];
+      double ak = 0;
+      for (int m = first_[k], e = first_[k] + count_[k]; m < e; ++m) {   // turn every partial by the step
+        const double zr = g * (cr_[m] * zr_[m] - ci_[m] * zi_[m]);
+        const double zi = g * (cr_[m] * zi_[m] + ci_[m] * zr_[m]);
+        zr_[m] = zr; zi_[m] = zi;
+        ak += out_[m] * zr;
+      }
+      ak_[k] = ak;
+      A[K.n0] += K.w0 * ak;
+      A[K.n1] += K.w1 * ak;
+      const double w[2] = {K.w0, K.w1};
+      const int nd[2] = {K.n0, K.n1};
+      for (int x = 0; x < 2; ++x)
+        for (int y = 0; y < 2; ++y) C[nd[x]][nd[y]] += S_[k] * w[x] * w[y];
+    }
+    // (I + G C) v = G (F + A)
+    const int N = nNodes_;
+    double M[kNodes][kNodes + 1];
+    for (int r = 0; r < N; ++r) {
+      for (int c = 0; c < N; ++c) M[r][c] = (r == c ? 1.0 : 0.0) + g_[r] * C[r][c];
+      M[r][N] = g_[r] * (acc_[r] / dec_ + A[r]);
+      acc_[r] = 0;
+    }
+    for (int c = 0; c < N; ++c) {   // Gaussian elimination (the matrix is diagonally dominant)
+      for (int r = c + 1; r < N; ++r) {
+        const double q = M[r][c] / M[c][c];
+        for (int j = c; j <= N; ++j) M[r][j] -= q * M[c][j];
+      }
+    }
+    double v[kNodes];
+    for (int r = N - 1; r >= 0; --r) {
+      double x = M[r][N];
+      for (int j = r + 1; j < N; ++j) x -= M[r][j] * v[j];
+      v[r] = x / M[r][r];
+    }
+    double fb1[kNodes] = {};
+    for (int k = 0; k < kKeys; ++k) {
+      fLast_[k] = fNow_[k];
+      if (!active_[k]) { fNow_[k] = 0; continue; }
+      const Key& K = key_[k];
+      const double vk = K.w0 * v[K.n0] + K.w1 * v[K.n1];
+      for (int m = first_[k], e = first_[k] + count_[k]; m < e; ++m) zr_[m] -= drv_[m] * vk;
+      const double f = ak_[k] - S_[k] * vk;   // = sum of out_m Re z_m, the partials driven
+      fNow_[k] = f;
+      fb1[K.n0] += K.w0 * f;
+      fb1[K.n1] += K.w1 * f;
+    }
+    // the bank's share of the bridge's velocity over the step just done, between its two ends
+    const long t0 = time_ - dec_;
+    for (int s = 0; s < N; ++s)
+      for (int j = 0; j < dec_; ++j)
+        vRing_[s][(t0 + j) & (kRing - 1)] = float(g_[s] * (fb[s] + (fb1[s] - fb[s]) * j / dec_));
+  }
+
   void clearKey(int k) {
     for (int m = first_[k]; m < first_[k] + count_[k]; ++m) zr_[m] = zi_[m] = 0;
   }
 
   double sr_ = 48000;
+  int dec_ = kDecimate, phase_ = 0;
+  static constexpr int kRing = 128;
+  double acc_[kNodes] = {}, g_[kNodes] = {};      // the voices' forces summed over this step; the conductances
+  int nNodes_ = 0;
+  long time_ = 0;
+  float vRing_[kNodes][kRing] = {};               // the bank's share of the bridge's velocity, by sample time
+  double fNow_[kKeys] = {}, fLast_[kKeys] = {};
+  double S_[kKeys] = {}, ak_[kKeys] = {};   // each key's force at its last two steps
   int nModes_ = 0;
   Key key_[kKeys];
   int first_[kKeys] = {}, count_[kKeys] = {}, free_[kKeys] = {};
   bool active_[kKeys] = {};
   double lift_[kKeys] = {}, extra_[kKeys] = {};
-  double prev_[kNodes] = {};
   int mk_[kMaxModes] = {};
   double cr_[kMaxModes] = {}, ci_[kMaxModes] = {}, drv_[kMaxModes] = {}, out_[kMaxModes] = {};
   double zr_[kMaxModes] = {}, zi_[kMaxModes] = {};

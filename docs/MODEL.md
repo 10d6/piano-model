@@ -456,11 +456,20 @@ the unison's strings drive each other, c_n / κ_n = 1 / (π n (1 + B n²)); noth
 with a voice are skipped (their strings are the voice's). Damped by each key's own damper × (1 −
 depth)², the half pedal included; the keys above F♯6 (no dampers) are always free.
 
+The bank steps at a quarter of the sample rate (12 kHz at 48: its partials stop at 5 kHz), the voices'
+forces averaged over each step, its own interpolated back. Every string at a node drains through the
+same bridge, and together they load it heavily (the conductance times the sum of every partial's
+coupling there): stepped explicitly at that rate they diverge, so the bridge's velocity at each step's
+end is solved with them, implicitly ((I + G C) v = G (F + A) over the six bridge nodes): stable and
+passive at any step. The bank's share of the bridge's velocity is kept by sample time, between its
+exact values at each step's two ends, for the struck strings.
+
 **Both ways.** The struck strings feel the bridge's motion from every other string too (the bank's
 return included, their own share out: their own coupling is PianoString's). The voices render a block
 before the global processing does, so they get it 32 samples late, each partial's drive turned forward
 by e^{iωD}: exact for what lies near a partial's frequency, which is all a mode responds to, and fixed
-in time so renders don't depend on the host's block size.
+in time so renders don't depend on the host's block size. (36 samples: the free strings' share of it is
+done by then.)
 
 **The pedal's own knock** (KB §10.15): a half-sine force (6 ms: 63–125 Hz) into the bridge along its
 length when the damper rail lifts and when it lands, its momenta calibrated to the KB's levels against
@@ -609,16 +618,16 @@ Against milestone 3 (48.3 / 46.4 %): better on 118 of 249 cases.
 
 ## Speed
 
-One core, native (what the plugin runs): ≈ 16× realtime over the checks, **2.4× on a pedalled glissando
-over all 88 keys** (`tests/glissando-pedal.json`, the worst case for the voices), above the 2× target
-(PLAN.md §6); 6× on `tests/demo.json` and 6.2× on one note let go into the pedal (the free strings' worst
-case: 87 keys' ≈ 4 300 partials stepped every sample). Milestone 5 measured 3.0× on the glissando and
-23× on the demo: the free strings and the bridge's two-way drive. The free strings stop being computed
-once a damped key's are at rest; the next lever, if a target needs it, is stepping them at a lower rate
-(they stop at 5 kHz). The strings' modes are laid out by component across partials (one array per
+One core, native (what the plugin runs): **2.5× on a pedalled glissando over all 88 keys**
+(`tests/glissando-pedal.json`, the worst case for the voices), above the 2× target (PLAN.md §6); 10× on
+`tests/demo.json` and 12.5× on one note let go into the pedal (the free strings' worst case: 87 keys'
+≈ 4 300 partials, stepped at a quarter rate; at the full rate it was 6.2×, and the demo 6×). Milestone 5
+measured 3.0× on the glissando and 23× on the demo: the free strings and the bridge's two-way drive
+(≈ a sixth of the demo's time). The free strings stop being computed once a damped key's are at rest. The strings' modes are laid out by component across partials (one array per
 component and coefficient), so each step is a loop over partials with no dependence between them, which
 the compiler vectorises; each partial's output goes to a scratch array summed in order, and the loop
 stops at the highest partial still sounding. Partials below ≈ −114 dBFS are culled, and an undamped
 string doesn't pay for the damper's factors (a compile-time variant of the step).
 
-In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 3.0× on the demo.
+In the browser (a demo, not a target; PLAN.md §1), Chromium, WebAssembly SIMD on: 1.5× on the demo (it
+uses the pedal; 1.0× with the free strings at the full rate).
