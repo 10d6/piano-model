@@ -186,6 +186,7 @@ measurements in its PR description.
 | 6 | **Pedals** — *first part done*: every key's free strings in a bank driven by the bridge (all partials to 5 kHz, each unison's strings apart as the struck ones), the struck strings driven back by the bridge (two-way, a 32-sample delay turned out per partial), the half pedal, una corda, the pedal's knock (KB §10.15: its ringing fades at 14.9 dB/s, unfitted). Left: the middle's and treble's aftersound doesn't lengthen with the pedal as VCSL's does (1.07 / 0.91 against 1.41 / 1.62) and the bass's does where VCSL's doesn't (1.44 against 0.99); the damper's residual (the duplex segments next); sostenuto is the kit's and untested by ear | `tools/check_pedal.py` against VCSL's pedal sets; KB §10.15 ringing decay; the damper's residual |
 | 7 | **Bass and variants** — *first part done*: phantom partials from the string's stretching (below C5, every string and polarisation, the bridge's share fitted to Iowa: mf and ff within 2 dB). Left: the longitudinal mode's resonance (the fitted share of 1.7 suggests it), Iowa's pp phantoms (as strong as ff's, which a square law can't give), Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
 | 8 | **Scoring and tuning pass**, listening rounds, presets, docs (`docs/MODEL.md`, `docs/TESTING.md`), **v0.1.0** plugin release | Owner signs off; scores against the yardstick reported |
+| 8 | **The sustain, and judging it** — *first part done*: the bridge trimmed key by key through the synth against Iowa's decays (`tools/check_decay.py --write`), the bass left as it was, the conductance's slope above 1.1 kHz refitted, the path and knock refitted. Next: the treble's brightness (partials 2–4 10–14 dB strong, more exposed now), the unison's upper-partial beating, then the score itself (below) | The sustain's mid band within ≈ 5 % of Iowa's at ff in every register (bass −11 %: left, see MODEL.md); the owner hears a fuller sustain |
 | later | Extended techniques: harmonics, silent keys, preparations (research repo `piano_extended_techniques.md` has the point-contact model and Werner's prepared grand); creative controls (stiffness, felt, bridge, string material beyond a real piano) | — |
 
 ## 6. Speed budget
@@ -236,6 +237,19 @@ never decides how the model is built (§1).
   when the native target needs it (no rewriting for a benchmark, §1).
 
 ## 7. Risks and open questions
+
+- **The score is the wrong shape for a modelled piano** (instrument-research `docs/evaluation/`,
+  §1.2, §8.1, §8.5): it compares the sustain frame by frame, which suits a synth fitted to the
+  recording, not a model whose beats fall at other times; it counts added and missing sound alike
+  (the owner's complaints have been added sound); its yardstick (the recording one dynamic away)
+  is loose. The guide recommends the attack frame by frame, decays as rates (check_decay.py), and
+  a blind listening test with the owner to check which terms agree. Milestone 8 met it: a change
+  that fixed the sustain's measured shortfall scored level. To do after the treble: weight added
+  sound, score decays as rates, and run a short listening test (10d6/piano's page).
+- **Hybrids** (instrument-research `docs/methods/`, G1): the methods guide models physically what
+  the player touches and measures the linear rest (the board's response, the recording chain, the
+  attack's noise), as string-model and commercial physical pianos do. This project's strict-physics
+  decision rules that out. No gap so far has needed it; if one does, raise it with the owner.
 
 - **The damper's residual** (KB §10.13: 20–33 dB down, then 20–30 dB/s) has no carrier in the strings
   alone. If the soundboard and the free strings don't supply it either, that is a weakness to raise

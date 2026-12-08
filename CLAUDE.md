@@ -92,7 +92,7 @@ python3 -I tools/fit_hammer.py --absolute=1 --felt --nfev=300 --start=tools/data
 python3 -I tools/make_tables.py ../instrument-research          # → src/PianoTables.h (checked in)
 python3 -I tools/check_tone.py ../instrument-research build     # pp → ff change of tone against Iowa
 python3 -I tools/fit_unison.py ../instrument-research build      # unison spread, polarisations, bridge (~30 min; --report to just score)
-python3 -I tools/check_decay.py ../instrument-research build     # two-stage decay and beats through the synth, by piano_partials.py
+python3 -I tools/check_decay.py ../instrument-research build     # two-stage decay and beats through the synth, by piano_partials.py; the bridge's loss key by key (--write: trim it, run until it settles; then refit the path and knock)
 python3 -I tools/fit_damper.py ../instrument-research build      # the damper against the VCSL Steinway B's releases (--grid: other splits)
 python3 -I tools/measure_path.py ../instrument-research build x.csv --dyn=pp,mf,ff   # strings → microphones: Iowa's partials less the synth's (~1 min)
 python3 -I tools/fit_path.py x.csv tools/data/path_fit.json --stages=1,2    # radiation filter and gain per key (the level stays milestone 3's: ref_db)
@@ -101,7 +101,7 @@ python3 -I tools/fit_strike.py x.csv                             # the strike po
 python3 -I tools/check_pedal.py ../instrument-research build     # the sustain pedal against VCSL's pedal-up/down sets (--knock [--write]: the pedal's knock)
 python3 -I tools/check_phantoms.py ../instrument-research build    # bass phantom partials against Iowa (--step=2 quicker; --write fits the bridge's share)
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
-python3 -I tools/score.py --compare tools/data/score_m7.json x.json   # against the last milestone's score
+python3 -I tools/score.py --compare tools/data/score_m8.json x.json   # against the last milestone's score
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

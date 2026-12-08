@@ -1,9 +1,9 @@
 {
- "mass": 0.03572,
- "exp": 1.536,
+ "mass": 0.03431,
+ "exp": 1.5052,
  "tau_ms": 0.5,
  "release_tau_ms": 2.3,
- "note": "tools/fit_knock.py: Iowa C6 and up, the attack's band below 700 Hz against the partials; x(ff) 0.980 on 0.03645, slope -0.045",
+ "note": "tools/fit_knock.py: Iowa C6 and up, the attack's band below 700 Hz against the partials; x(ff) 0.915 on 0.03751, slope -0.048",
  "pedal_press": 0.00765,
  "pedal_release": 0.0192,
  "phantom_bridge": 1.69676

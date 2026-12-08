@@ -241,6 +241,13 @@ def main(research, out):
     # the fitted correction to the measured bridge (fit_unison.py: the measured split comes from the
     # two-stage partials, the bass's most bridge-loaded minority)
     gs = np.exp(np.interp(KEYS, fit.get("g_anchors", [21, 60, 96]), np.log(fit.get("g_scale", [1.0, 1.0, 1.0]))))
+    # milestone 8: each key's bridge trimmed through the synth against Iowa (tools/check_decay.py --write)
+    tp = os.path.join(HERE, "data", "bridge_trim.json")
+    if os.path.exists(tp):
+        trim = json.load(open(tp))
+        gs = gs * np.array(trim["scale"])
+        if "g_slope" in trim:
+            fit["g_slope"] = trim["g_slope"]
     bridge = bridge * gs
     G = G * gs
     spread = np.exp(np.interp(KEYS, fit["anchors"], np.log(fit["cents"])))
