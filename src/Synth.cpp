@@ -100,7 +100,10 @@ struct PianoVoice : Voice {
     knocking = knockF0 != 0;
   }
   float buf[kControlBlock] = {};
+  float raw[kControlBlock] = {};   // the bridge force before the key's shelf (the board's and strings' drive)
   float vext[kControlBlock] = {};
+  double tb0 = 1, tb1 = 0, tb2 = 0, ta1 = 0, ta2 = 0, tz1 = 0, tz2 = 0;   // the key's shelf (RBJ, milestone 11)
+  double kz1 = 0, kz2 = 0;                                                  // its state for the knocks
 };
 
 struct PianoModel : Synth {
@@ -371,10 +374,22 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
                            (sp.Ms / sp.strings) / speakingLength(key)
                      : 0.0;
     sp.longRatio = sp.phantom != 0 ? kLongitudinalRatio : 0.0;   // milestone 10
+    sp.voicing = T::kVoicingDbOct[i];                            // milestone 11: fitted, not physics
     sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);
+    {   // the key's high shelf to the microphones, at the radiation's corner (tools/fit_path.py --tilt)
+      const double w = 2 * 3.141592653589793 * T::kRadShelfHz / ctx.sampleRate();
+      const double cw = std::cos(w), al = std::sin(w) / (2 * 0.7071), A = std::pow(10.0, T::kPathTiltDb[i] / 40);
+      const double sa = 2 * std::sqrt(A) * al, a0 = (A + 1) - (A - 1) * cw + sa;
+      tb0 = A * ((A + 1) + (A - 1) * cw + sa) / a0;
+      tb1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0;
+      tb2 = A * ((A + 1) + (A - 1) * cw - sa) / a0;
+      ta1 = 2 * ((A - 1) - (A + 1) * cw) / a0;
+      ta2 = ((A + 1) - (A - 1) * cw - sa) / a0;
+      tz1 = tz2 = kz1 = kz2 = 0;
+    }
     pm::HammerParams h;
     h.mass = T::kHammerMass[i] * 0.01 * ctx.get(synth.hammerMass);
     h.p = T::kFeltP[i];
@@ -433,14 +448,22 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
   }
   str.process(buf, out.frames, 1.0, vext);     // the force on the bridge (N)
   std::copy(buf, buf + out.frames, synth.keyRaw[i]);
+  // the key's own path to the microphones (milestone 11): its shelf on the sound, not the force
+  for (int k = 0; k < out.frames; ++k) {
+    const double x = raw[k] = buf[k];
+    const double y = tb0 * x + tz1;
+    tz1 = tb1 * x - ta1 * y + tz2;
+    tz2 = tb2 * x - ta2 * y;
+    buf[k] = float(y);
+  }
   const float g = float(gain * T::kOutGain);
   float* n0 = synth.node[cp.n0];
   float* n1 = synth.node[cp.n1];
   float* r0 = synth.rawF[cp.n0];
   float* r1 = synth.rawF[cp.n1];
   for (int k = 0; k < out.frames; ++k) {
-    r0[k] += cp.w0 * buf[k];
-    r1[k] += cp.w1 * buf[k];
+    r0[k] += cp.w0 * raw[k];
+    r1[k] += cp.w1 * raw[k];
     const float b = g * buf[k];
     n0[k] += cp.w0 * b;
     n1[k] += cp.w1 * b;
@@ -459,8 +482,12 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       k0[k] += c.w0 * f;
       k1[k] += c.w1 * f;
       if (bridge) { synth.rawF[c.n0][k] += c.w0 * f * toRaw; synth.rawF[c.n1][k] += c.w1 * f * toRaw; }
-      out.left[k] += c.hi[0] * f;
-      out.right[k] += c.hi[1] * f;
+      // the knock is under the same key: the key's own path to the microphones (its shelf) too
+      const double y = tb0 * f + kz1;
+      kz1 = tb1 * f - ta1 * y + kz2;
+      kz2 = tb2 * f - ta2 * y;
+      out.left[k] += c.hi[0] * float(y);
+      out.right[k] += c.hi[1] * float(y);
     }
     if (knockAt >= knockLen) knocking = false;
   }

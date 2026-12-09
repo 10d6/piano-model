@@ -81,6 +81,8 @@ struct StringParams {
   double detune[kMaxStrings] = {0, 0, 0};   // cents: each string's tuning re f0
   double phantom = 0;      // N/m^2: the stretching's tension on the bridge per sum of n^2 q_n^2 (0: none).
                            // Its 2 f_n components are the bass's phantom partials (KB §2.5, milestone 7)
+  double voicing = 0;      // dB per octave of partial number on the strike's excitation (a fit, not physics:
+                           // milestone 11, the owner's decision; 0: none)
   double longRatio = 0;    // the first longitudinal mode over f0 (0: the stretching stays quasi-static)
   double longQ = 30;       // the longitudinal modes' Q (milestone 10)
   const double* gRatio = nullptr;           // per partial: the bridge's conductances x this (the board's
@@ -164,7 +166,7 @@ class PianoString {
       if (f >= fTop && n > 0) break;
       w_[n] = 2 * kPi * f;
       n2_[n] = k * k;
-      phi_[n] = std::sin(k * kPi * s.x0);
+      phi_[n] = std::sin(k * kPi * s.x0) * std::pow(10.0, s.voicing * std::log2(k) / 20);
       const double sig = s.b1 + s.b3 * w_[n] * w_[n];
       // bridge force per unit displacement: T n pi / L cos(n pi), T / L = 4 f0^2 m_s
       kappa_[n] = 4.0 * s.f0 * s.f0 * ms_ * kPi * k * ((n % 2) ? 1.0 : -1.0);

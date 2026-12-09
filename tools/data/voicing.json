@@ -1,0 +1,23 @@
+{
+ "anchors": [
+  21,
+  33,
+  45,
+  57,
+  69,
+  81,
+  93,
+  108
+ ],
+ "db_per_oct": [
+  0.0,
+  0.0,
+  0.0,
+  -1.35,
+  -1.993,
+  -1.736,
+  -5.022,
+  0.0
+ ],
+ "note": "tools/fit_voicing.py on a path measured without it (one step, not iterated: the attack's band shares against Iowa chose it over x0.5 and x1.5; iterating, the per-partial slope and the per-key path traded against each other). The C8 anchor set to 0: its fit rested on 18 partials and C7 up had no excess in the attack before it (ending it at C7 instead cost C6-B6 most of its gain). Partial n's excitation x 10^(v log2 n / 20); the owner's decision, milestone 11"
+}

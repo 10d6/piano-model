@@ -68,9 +68,11 @@ def main():
     import re
     num = lambda n: float(re.search(n + r" = ([-0-9.e]+);", src).group(1))
     body = re.search(r"kPathGainDb\[88\] = \{([^}]*)\}", src).group(1)
+    tm = re.search(r"kPathTiltDb\[88\] = \{([^}]*)\}", src)
+    tilt = [float(x) for x in tm.group(1).replace("\n", " ").split(",")] if tm else [0.0] * 88
     json.dump(dict(hp_hz=num("kRadHpHz"), hp_stages=int(num("kRadHpStages")), shelf_hz=num("kRadShelfHz"),
                    shelf_db=num("kRadShelfDb"), out_gain=num("kOutGain"),
-                   gain=[float(x) for x in body.replace("\n", " ").split(",")]), open(out_csv + ".tables.json", "w"))
+                   gain=[float(x) for x in body.replace("\n", " ").split(",")], tilt=tilt), open(out_csv + ".tables.json", "w"))
     print(f"{len(res)} partials over {res.midi.nunique()} keys -> {out_csv} (renders in {work})")
 
 

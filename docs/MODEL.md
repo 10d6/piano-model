@@ -503,6 +503,94 @@ microphones colour single partials by ±8 dB), the recording less the path, weig
   sharp push straight through), so it isn't in the model. Every hammer-side mechanism tried so far
   leaves the treble too bright; what's left is outside the hammer as modelled.
 
+### The treble's brightness, again (milestone 11)
+
+Where it is: in the attack (`check_attack.py`'s windows at one dynamic, synth less Iowa), C4–B6 carry
+8–12 dB too much of their energy at 2–8 kHz, at mf and at ff; the bass at the same frequencies is
+right. So it isn't the path as a function of frequency alone. Fitting Iowa's partials (less the
+synth's) as a level per key plus one frequency-only path leaves, by partial number: the fundamental
+2–7 dB weak everywhere, and partials 2–6 of F4–E6 3–9 dB strong; the same before milestone 9's
+all-pass (milestone 8's measurement), so not the phase. At the string the treble is dark already
+(C6 ff, bridge force: partials 2–4 at −17 / −21 / −34 dB re the fundamental, contact 0.86 ms), so
+it is the balance of each note's partials, at or after the source.
+
+Tried and not kept:
+- **The measured strike points** (milestone 4's `strike_measured.json`: 0.09–0.105 in the treble,
+  where Iowa's partial 8 shows the synth's 0.12 node is wrong) **with the hammer refitted to them**
+  (`fit_hammer.py --absolute=1 --felt`): the attack's 2–8 kHz no darker (C5–B6 +7 to +15 dB), the
+  change of tone's RMS 3.87 → 4.28 dB. As milestone 5 found, the hammer can't darken the treble.
+- **A tilt fitted along the whole keyboard**: +15 dB above 1 kHz at A0 to −11 at A5; the bass's pp
+  attack then 19–24 dB too bright at 1–8 kHz. The partials' onset levels (the path's measure) and
+  the attack's first 80 ms disagree for the bass; in the treble they agree.
+- **The knock refitted after the tilt**: its exponent 1.55 → 0.75, which lifted the knock at pp and
+  halved the bass's pp → ff brightening (+21 → +9 dB at 1–2 kHz).
+
+Kept: **the key's own path** (`fit_path.py --tilt --keep-filter`): the path from the board to the
+microphones depends on where on the board the key drives it (Iowa's microphones differ by up to
+±15 dB on single keys, KB §6), so each key gets a high shelf at the radiation's corner (2.67 kHz), a
+smooth curve on the gain anchors, 0 below A3 and fitted above with the global filter held: −0.7 dB at
+A3, −2.0 at A4, −3.8 at A5, −5.2 at A6, −6.4 at C8. It is applied to the key's sound on its way to
+the output only (the force on the board and on the strings is the string's), and to its knocks,
+which are under the same key: so the knock's fit stands (with the knock left out of the shelf, it
+stood 10 dB out of C6–B6's attack below the fundamental).
+
+| attack share at ff, synth − Iowa (dB) | 2–4 kHz before / after | 4–8 kHz before / after |
+|---|---|---|
+| C4–B4 | +3.4 / +3.0 | +3.3 / +2.2 |
+| C5–B5 | +10.9 / +9.5 | +12.1 / +9.4 |
+| C6–B6 | +8.0 / +5.7 | +11.3 / +7.5 |
+| C7+ | +0.2 / +0.3 | +1.1 / −2.2 |
+
+The score with the path alone: better on 212 of 249 cases, the median 52.7 → 52.1 %; C6–B6
+65.6 → 62.5 %, C4–B4 34 of 36 better, C5–B5 35 of 36. The attack's change of tone and the roughness
+as before; the phantoms untouched (the tilt starts above them).
+
+**Raised with the owner**: C5–B6's partials 2–6 stood 5–10 dB strong against their fundamental.
+The strings, the hammer within the KB's ranges (milestone 5's mechanisms and the measured strike
+points) and a path by place and frequency don't make it; what's left within strict physics is
+speculative (the unison's strings struck at slightly different instants, the shank's flexibility).
+The owner chose a **fitted voicing**.
+
+### The hammer's fitted voicing (milestone 11; `tools/fit_voicing.py`) — not physics
+
+**This is a fit, not a model**: the one place the synth's tone is set by a correction rather than by
+physics, by the owner's decision. Partial n's excitation is scaled by 10^(v log2 n / 20), the
+fundamental unchanged, with v (dB per octave of partial number) a smooth curve on the gain anchors:
+0 below A3, −1.35 at A3, −2.0 at A4, −1.7 at A5, −5.0 at A6, 0 at C8 (`tools/data/voicing.json`,
+`kVoicingDbOct`; the fit gave −3.8 at C8 on 18 partials, but C7 up had no excess in the attack
+before it and scored worse with it; ending it at C7 instead cost C6–B6 most of its gain). A technician voices a hammer per register for the same purpose (KB §3.1), which is
+why it acts there: on the strike's spatial pattern (φ_n = sin(nπx₀) × the gain), so the contact,
+the energy and the decays stay consistent, at no cost at run time. Numbers fitted to Iowa, no audio.
+
+Fitted from a path measurement: each partial's residual (Iowa less the synth) after a level per key
+and dynamic and a frequency-only path, then per anchor (keys ±6, partials 1–8, mf and ff) a robust
+line in log2 n. **One step, not iterated**: iterating, each pass asked for ≈ −1 dB/octave more (the
+contact gives some of it back), and the per-key path refitted after it turned positive (+1.6 to
++7.9 dB) and brightened the treble back: the two trade, and band power and the per-partial slope
+weight the partials differently. So the strength was chosen on what the ear gets, the attack's
+energy share against Iowa, among × 0.5, × 1 and × 1.5 of the first fit; × 1 kept (× 1.5 left C5–B5's
+4–8 kHz 9 dB short at mf). The per-key shelf and the knock stay as fitted before it; the per-key gains
+are refitted after it (`fit_path.py --keep-filter --keep-tilt`), as after any change to the source:
+without that, C6–B6's sustain stood 25 % loud in the mid band and its score worsened.
+
+| attack share at ff, synth − Iowa (dB) | 2–4 kHz: milestone 10 / path / + voicing | 4–8 kHz: milestone 10 / path / + voicing |
+|---|---|---|
+| C4–B4 | +3.4 / +3.0 / +2.3 | +3.3 / +2.2 / −2.5 |
+| C5–B5 | +10.9 / +9.5 / +5.9 | +12.1 / +9.4 / +2.3 |
+| C6–B6 | +8.0 / +5.7 / +7.0 | +11.3 / +7.5 / +2.3 |
+| C7+ | +0.2 / +0.3 / +0.4 | +1.1 / −2.2 / −2.8 |
+
+The score, milestone 10 → milestone 11 (the path and the voicing): better on 170 of 249 cases, the
+median 52.7 → 50.5 % (`tools/data/score_m11.json`): below C4 41.7 % (73 of 105 better), C4–B4 44.1 %
+(30 of 36), C5–B5 58.2 % (35 of 36 better, the median level), C6–B6 64.0 % (19 of 36), **C7 up worse**
+(65.6 → 68.7 %, 13 of 36): the gains' refit there, not the voicing (none at C8, and ending it at C7
+didn't help C7 up).
+
+Left: C5–B5's 1–2 kHz stays ≈ +7 dB (its partial 2, which a slope in log n corrects least). The
+attack's pp → ff change as before (F3–E4's 1–2 kHz +7 → +9 against Iowa's +14), roughness 1.2×
+Iowa's, `check_tone.py` unchanged (it fits the strike without the voicing, which doesn't change with
+dynamics).
+
 ## Knocks (`tools/fit_knock.py`)
 
 Half-sine force pulses into the board, from momentum, nothing recorded:
