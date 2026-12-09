@@ -105,6 +105,8 @@ python3 -I tools/check_pedal.py ../instrument-research build     # the sustain p
 python3 -I tools/check_phantoms.py ../instrument-research build    # bass phantom partials against Iowa (--step=2 quicker; --write fits the bridge's share)
 python3 -I tools/check_attack.py ../instrument-research build     # the attack's change of tone pp -> ff by band against Iowa (--write --q=...: the longitudinal modes' Q)
 python3 -I tools/check_roughness.py ../instrument-research build   # the attack's roughness (the buzz) against Iowa (pip install mosqito)
+python3 -I tools/listen/make_cross_test.py --research ../instrument-research --piano-repo ../10d6/piano --sal ../10d6/salamander --pm main=build/piano_model_render --pm old=<old build> --piano main=<10d6/piano build>/piano_render --out /tmp/listen/listen_cross.html   # blind test, both pianos (page and audio stay out of the repo)
+python3 -I tools/listen/analyze.py /tmp/listen/listen_cross.json results.json   # ratings against the distance, each piano apart
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
 python3 -I tools/score.py --compare tools/data/score_m11.json x.json   # against the last milestone's score
 

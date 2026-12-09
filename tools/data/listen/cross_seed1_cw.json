@@ -1,0 +1,399 @@
+{
+ "test": "listen_cross-seed1",
+ "who": "cw",
+ "date": "2026-12-09T04:31:45.738Z",
+ "ratings": [
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 68
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 83
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 51
+  },
+  {
+   "trial": 1,
+   "key": 42,
+   "layer": 8,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 1,
+   "key": 42,
+   "layer": 8,
+   "version": "anchor",
+   "rating": 49
+  },
+  {
+   "trial": 1,
+   "key": 42,
+   "layer": 8,
+   "version": "piano_main",
+   "rating": 100
+  },
+  {
+   "trial": 2,
+   "key": 77,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 2,
+   "key": 77,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 92
+  },
+  {
+   "trial": 2,
+   "key": 77,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 44
+  },
+  {
+   "trial": 2,
+   "key": 77,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 91
+  },
+  {
+   "trial": 3,
+   "key": 27,
+   "layer": 4,
+   "version": "anchor",
+   "rating": 71
+  },
+  {
+   "trial": 3,
+   "key": 27,
+   "layer": 4,
+   "version": "recording",
+   "rating": 98
+  },
+  {
+   "trial": 3,
+   "key": 27,
+   "layer": 4,
+   "version": "piano_main",
+   "rating": 98
+  },
+  {
+   "trial": 4,
+   "key": 60,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 60,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 58
+  },
+  {
+   "trial": 4,
+   "key": 60,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 44
+  },
+  {
+   "trial": 4,
+   "key": 60,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 84
+  },
+  {
+   "trial": 5,
+   "key": 99,
+   "layer": 4,
+   "version": "anchor",
+   "rating": 10
+  },
+  {
+   "trial": 5,
+   "key": 99,
+   "layer": 4,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 5,
+   "key": 99,
+   "layer": 4,
+   "version": "piano_main",
+   "rating": 98
+  },
+  {
+   "trial": 6,
+   "key": 92,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 70
+  },
+  {
+   "trial": 6,
+   "key": 92,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 23
+  },
+  {
+   "trial": 6,
+   "key": 92,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 6,
+   "key": 92,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 5
+  },
+  {
+   "trial": 7,
+   "key": 69,
+   "layer": 13,
+   "version": "piano_main",
+   "rating": 96
+  },
+  {
+   "trial": 7,
+   "key": 69,
+   "layer": 13,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 7,
+   "key": 69,
+   "layer": 13,
+   "version": "anchor",
+   "rating": 28
+  },
+  {
+   "trial": 8,
+   "key": 73,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 91
+  },
+  {
+   "trial": 8,
+   "key": 73,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 91
+  },
+  {
+   "trial": 8,
+   "key": 73,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 54
+  },
+  {
+   "trial": 8,
+   "key": 73,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 93,
+   "layer": 8,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 93,
+   "layer": 8,
+   "version": "piano_main",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 93,
+   "layer": 8,
+   "version": "anchor",
+   "rating": 11
+  },
+  {
+   "trial": 10,
+   "key": 63,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 85
+  },
+  {
+   "trial": 10,
+   "key": 63,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 85
+  },
+  {
+   "trial": 10,
+   "key": 63,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 10,
+   "key": 63,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 45
+  },
+  {
+   "trial": 11,
+   "key": 21,
+   "layer": 4,
+   "version": "anchor",
+   "rating": 89
+  },
+  {
+   "trial": 11,
+   "key": 21,
+   "layer": 4,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 11,
+   "key": 21,
+   "layer": 4,
+   "version": "piano_main",
+   "rating": 98
+  },
+  {
+   "trial": 12,
+   "key": 105,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 12,
+   "key": 105,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 45
+  },
+  {
+   "trial": 12,
+   "key": 105,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 28
+  },
+  {
+   "trial": 12,
+   "key": 105,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 56
+  },
+  {
+   "trial": 13,
+   "key": 69,
+   "layer": 16,
+   "version": "piano_main",
+   "rating": 100
+  },
+  {
+   "trial": 13,
+   "key": 69,
+   "layer": 16,
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 13,
+   "key": 69,
+   "layer": 16,
+   "version": "anchor",
+   "rating": 45
+  },
+  {
+   "trial": 14,
+   "key": 65,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 14,
+   "key": 65,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 87
+  },
+  {
+   "trial": 14,
+   "key": 65,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 47
+  },
+  {
+   "trial": 14,
+   "key": 65,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 87
+  },
+  {
+   "trial": 15,
+   "key": 90,
+   "layer": 8,
+   "version": "anchor",
+   "rating": 42
+  },
+  {
+   "trial": 15,
+   "key": 90,
+   "layer": 8,
+   "version": "piano_main",
+   "rating": 100
+  },
+  {
+   "trial": 15,
+   "key": 90,
+   "layer": 8,
+   "version": "recording",
+   "rating": 100
+  }
+ ]
+}
