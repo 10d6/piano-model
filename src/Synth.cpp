@@ -50,7 +50,11 @@ double speakingLength(int key) {
   return l48 + (1.65 - l48) * (48 - key) / 27.0;
 }  // m/s: it lands at a free fall's speed from 5 mm
 constexpr double kKeyReturnSpeed = 0.15;  // m/s: an undamped key back against its rail
-constexpr double kSilentLevel = 2e-5;  // output level (full scale = 1) below which a voice is done
+constexpr double kSilentLevel = 3e-6;  // output level (full scale = 1, -110 dB) below which a voice is done
+constexpr double kCullLevel = 1e-6;    // output level (-120 dB) below which a partial is culled (milestone 12:
+                                       // both were absolute, 2e-5 and 1 mN at the bridge, so a quiet note met
+                                       // them early: G#6 pp, peaking at -64 dBFS, was culled to silence by 1.25 s,
+                                       // and the listening test, at its reference's level, heard it cut short)
 constexpr double kNominalMobility = 1.5e-3;   // s/kg: the board's mean (Soundboard.h), for a voice's level
 constexpr double kWet = 0.1062;        // the room's level (synthkit's piano's)
 
@@ -368,6 +372,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
     sp.gRatio = gRatio;
+    gain = std::pow(10.0, T::kPathGainDb[i] / 20);
+    sp.floor = kCullLevel / (gain * kNominalMobility * T::kOutGain);   // the cull, as a force at this key's bridge
     // the stretching's tension on the bridge: beta r^2 pi^2 f0^2 m_s / L per sum of n^2 q^2 (per string)
     sp.phantom = sp.f0 < kPhantomTopHz
                      ? T::kPhantomBridge * kLongitudinalRatio * kLongitudinalRatio * 9.869604401089358 * sp.f0 * sp.f0 *
@@ -378,7 +384,6 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
-    gain = std::pow(10.0, T::kPathGainDb[i] / 20);
     {   // the key's high shelf to the microphones, at the radiation's corner (tools/fit_path.py --tilt)
       const double w = 2 * 3.141592653589793 * T::kRadShelfHz / ctx.sampleRate();
       const double cw = std::cos(w), al = std::sin(w) / (2 * 0.7071), A = std::pow(10.0, T::kPathTiltDb[i] / 40);

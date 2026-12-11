@@ -30,8 +30,11 @@ namespace pm {
 
 inline constexpr int kBoardNodes = 10;      // drive points: 2 on the bass bridge, 6 on the treble, 2 at the keybed
 inline constexpr int kBoardMaxModes = 96;
-inline constexpr int kScatterMax = 224;       // the smooth board's all-pass sections: the plate's modes to kScatterTop
-inline constexpr double kScatterTop = 5000;   // Hz: as far as the strings' partials go (FreeStrings::kTopHz)
+inline constexpr int kScatterMax = 224;       // the smooth board's all-pass sections (at most): the plate's modes
+inline constexpr double kScatterMinHz = 20.0;   // each section's bandwidth at least this: its group delay capped
+inline constexpr double kScatterTop = 1500;     // Hz: the sections stop here (milestone 12: to 5 kHz they blunted the
+                                                // strike's first 10 ms by 12 dB; the buzz is the bass's partials
+                                                // crowding critical bands below this)
 inline constexpr int kBassBridgeLastKey = 40;   // MIDI: keys up to E2 cross over to the bass bridge
 
 struct BoardParams {
@@ -73,17 +76,22 @@ class Soundboard {
     for (int i = 0; i < nc && nScatter_ < kScatterMax; ++i) {
       const double fp = cand[i].f * scale;
       const double f = std::sqrt(fp * fp + p.fLift * p.fLift);   // the plate on its foundation
-      if (f >= kScatterTop || f >= 0.45 * sr_) break;
+      if (f >= 5000 || f >= 0.45 * sr_) break;
       const double g = std::sqrt(-2 * std::log(uniform() + 1e-12)) * std::cos(2 * kPiB * uniform());
       const double eta = p.eta * std::exp(p.etaSpread * g);
       const double sigma = kPiB * f * eta;
       const std::complex<double> pole = std::exp(std::complex<double>(-sigma, 2 * kPiB * f) / sr_);
       // every mode to fTop, and every other one above it to kScatterTop (one section every ≈ 57 Hz,
       // closer than a bass key's partials: enough to scatter them, at half the cost), scatters the
-      // smooth board's phase; those below fTop are also the resonant board's modes
-      if (f < p.fTop || (i & 1)) {
-        apA1_[nScatter_] = -2 * pole.real();
-        apA2_[nScatter_] = std::norm(pole);
+      // smooth board's phase; those below fTop are also the resonant board's modes. The loop runs on
+      // to 5 kHz so the resonant board's modes and their random draws stay as before. The loop goes on
+      // to 5 kHz for the generator's sake (the modes below fTop are the same as before)
+      if (f < kScatterTop && (f < p.fTop || (i & 1))) {
+        // the section's bandwidth at least kScatterMinHz: its group delay (2 / (pi B)) capped
+        const double sig2 = std::max(sigma, kPiB * kScatterMinHz);
+        const std::complex<double> ap = std::exp(std::complex<double>(-sig2, 2 * kPiB * f) / sr_);
+        apA1_[nScatter_] = -2 * ap.real();
+        apA2_[nScatter_] = std::norm(ap);
         ++nScatter_;
       }
       if (f >= p.fTop || nModes_ >= kBoardMaxModes) continue;

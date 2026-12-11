@@ -16,7 +16,7 @@ partial's residual after a level per key and a frequency-only path (least square
 dynamic and partial to 40), then per anchor (keys within ±6, partials 1-8, ff and mf) a line in
 log2(n) with a free intercept; its slope is added to the current v (the measurement is made with it).
 
-Usage: python3 -I tools/fit_voicing.py <path.csv> [--write]
+Usage: python3 -I tools/fit_voicing.py <path.csv> [--dyn=mf,ff] [--write]
   --write   updates tools/data/voicing.json (make_tables.py turns it into kVoicingDbOct)
 License: MIT.
 """
@@ -57,7 +57,8 @@ def main():
     if len(args) != 1:
         sys.exit(__doc__)
     d = residuals(pd.read_csv(args[0]))
-    d = d[d.dyn.isin(["mf", "ff"]) & (d.n <= NMAX)]
+    dyns = next((x.split("=")[1] for x in sys.argv if x.startswith("--dyn=")), "mf,ff").split(",")
+    d = d[d.dyn.isin(dyns) & (d.n <= NMAX)]
     path = os.path.join(HERE, "data", "voicing.json")
     cur = json.load(open(path)) if os.path.exists(path) else dict(anchors=ANCHORS, db_per_oct=[0.0] * len(ANCHORS))
     new = []
