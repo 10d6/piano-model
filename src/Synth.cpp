@@ -34,9 +34,11 @@ constexpr double kDamperMass = 0.025;  // kg: a damper head, its wire and lead (
 constexpr double kDamperSpeed = 0.31;
 constexpr double kLongitudinalRatio = 15;   // the first longitudinal mode over f0 (KB §2.5: 12.7-20; E1 14.6): EA = r^2 T
 constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the phantoms are the bass's, KB §10.7)
-// How much of a key's sound goes through the smooth board's scatter (milestone 12): all of it up to E3,
-// none from A3 (the owner's blind tests: it cures the bass's buzz and costs the middle and treble).
-double scatterShare(int key) { return std::clamp((57.0 - key) / 5.0, 0.0, 1.0); }
+// How much of a key's sound goes through the smooth board's scatter (milestone 12): all of it up to F3,
+// half at F#3, none from G3 (the owner's blind tests: it cures the bass's buzz and costs the middle and treble;
+// with the crossfade at E3-A3, G3 pp kept 40 % of it and rated 52 against milestone 7's 94; without it
+// E3 and F3 buzz, 0.3 asper against Iowa's 0.05-0.08, while G3 up is near Iowa's).
+double scatterShare(int key) { return std::clamp((55.0 - key) / 2.0, 0.0, 1.0); }
 
 // The hammer's speed (m/s) for a key velocity (0-1): Iowa's pp, mf and ff at 30, 64 and 110 by the
 // power law, and below pp log-linear down to the softest touch at velocity 1.

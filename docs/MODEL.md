@@ -665,8 +665,14 @@ recordings' background:
 
 What changed for it:
 - **The scatter only for the bass** (`scatterShare`): a voice's sound goes through the smooth board's
-  all-pass in proportion, all of it to E3, none from A3 (the board takes a direct and a scattered
-  input). The bass's roughness stays near Iowa's (1.3× over E1–E4 at ff).
+  all-pass in proportion, all of it to F3, half at F♯3, none from G3 (the board takes a direct and a
+  scattered input). The attack's roughness stays near Iowa's (1.6× over C3–C4; E3 0.06–0.07 against
+  0.07–0.08 asper). Without it E3 and F3 buzz (0.3 against 0.05–0.08) while G3 up is near Iowa's; a
+  crossfade over E3–A3 left G3 pp 40 % scattered, and the owner rated it 52 against milestone 7's 94.
+
+The owner's confirmation (6 notes, milestone 7 / main / the PR with the E3–A3 crossfade): C4 ff 71 /
+– / 70, F4 ff 65 / 58 / 64, B♭4 pp 80 / 46 / 78, F5 ff 100 / 88 / 82 (the hidden recording rated 76:
+an unreliable trial), G3 pp 94 / 52 / 52 (then moved out of the crossfade), C3 ff 43 / 58 / 58.
 - **The fitted voicing removed** (above).
 - **Quiet notes not cut short**: a partial was culled below 1 mN at the bridge and a voice ended
   below −94 dBFS, both absolute, so a quiet note met them early (G♯6 pp, peaking at −64 dBFS, was
