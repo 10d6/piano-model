@@ -117,7 +117,9 @@ class Soundboard {
     // own (r e^{i theta}): the mean magnitude, but the partials' phases scattered as the modes scatter
     // them on the way to a microphone. The smooth board's output passed the strike through as one
     // phase-coherent pulse a period, which in the bass (two or three partials to a critical band,
-    // beating at f0) measured 4-25x Iowa's roughness: the buzz the owner heard.
+    // beating at f0) measured 4-25x Iowa's roughness: the buzz the owner heard. Milestone 12: only the
+    // bass's voices go through it (scL/scR in process): in the owner's blind tests it cost the middle
+    // and treble ≈ 10 points (of 100) while curing the bass.
     // (the sections are set with the modes above, continuing the plate's modes up to kScatterTop)
     clear();
   }
@@ -166,7 +168,10 @@ class Soundboard {
 
   // n samples: forces (N) at each node in, the modal velocity (m/s) at each microphone added to
   // outL/outR; hiL/hiR (the voices' mean-value band, in place) high-passed at fTop.
-  void process(const float* const* node, float* outL, float* outR, float* hiL, float* hiR, int n) {
+  // hiL/hiR pass straight to the microphones (the smooth board) and scL/scR through the modes' phase
+  // (scatter); the resonant board takes both through its crossover.
+  void process(const float* const* node, float* outL, float* outR, float* hiL, float* hiR, const float* scL,
+               const float* scR, int n) {
     for (int i = 0; i < n; ++i) {
       double l = 0, r = 0;
       double fs[kBoardNodes];
@@ -181,13 +186,13 @@ class Soundboard {
         r += mic_[1][m] * zr;
       }
       if (p_.modal) {
-        outL[i] += float(l + crossover(0, hiL[i]));
-        outR[i] += float(r + crossover(1, hiR[i]));
+        outL[i] += float(l + crossover(0, hiL[i] + scL[i]));
+        outR[i] += float(r + crossover(1, hiR[i] + scR[i]));
       } else {
-        double xl = hiL[i], xr = hiR[i];
+        double xl = scL[i], xr = scR[i];
         scatter(xl, xr);
-        outL[i] += float(xl);
-        outR[i] += float(xr);
+        outL[i] += float(xl + hiL[i]);
+        outR[i] += float(xr + hiR[i]);
       }
     }
   }

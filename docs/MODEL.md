@@ -551,45 +551,15 @@ points) and a path by place and frequency don't make it; what's left within stri
 speculative (the unison's strings struck at slightly different instants, the shank's flexibility).
 The owner chose a **fitted voicing**.
 
-### The hammer's fitted voicing (milestone 11; `tools/fit_voicing.py`) — not physics
+### The hammer's fitted voicing (milestone 11) — removed in milestone 12
 
-**This is a fit, not a model**: the one place the synth's tone is set by a correction rather than by
-physics, by the owner's decision. Partial n's excitation is scaled by 10^(v log2 n / 20), the
-fundamental unchanged, with v (dB per octave of partial number) a smooth curve on the gain anchors:
-0 below A3, −1.35 at A3, −2.0 at A4, −1.7 at A5, −5.0 at A6, 0 at C8 (`tools/data/voicing.json`,
-`kVoicingDbOct`; the fit gave −3.8 at C8 on 18 partials, but C7 up had no excess in the attack
-before it and scored worse with it; ending it at C7 instead cost C6–B6 most of its gain). A technician voices a hammer per register for the same purpose (KB §3.1), which is
-why it acts there: on the strike's spatial pattern (φ_n = sin(nπx₀) × the gain), so the contact,
-the energy and the decays stay consistent, at no cost at run time. Numbers fitted to Iowa, no audio.
+Milestone 11 added, by the owner's decision, a fitted correction to the hammer's excitation per
+register (partial n × 10^(v log2 n / 20), v 0 below A3 to −5 dB/octave at A6): the one place the
+tone came from a fit rather than physics. The owner's blind tests (milestone 12, below) rated the
+build with it worse (F5 ff 90 → 55, G♯6 pp 49 → 32; D6 ff better, 66 → 79), and it was removed, with
+its tool and table; the per-key gains were refitted without it. The per-key shelf (above) stays
+until a test separates it.
 
-Fitted from a path measurement: each partial's residual (Iowa less the synth) after a level per key
-and dynamic and a frequency-only path, then per anchor (keys ±6, partials 1–8, mf and ff) a robust
-line in log2 n. **One step, not iterated**: iterating, each pass asked for ≈ −1 dB/octave more (the
-contact gives some of it back), and the per-key path refitted after it turned positive (+1.6 to
-+7.9 dB) and brightened the treble back: the two trade, and band power and the per-partial slope
-weight the partials differently. So the strength was chosen on what the ear gets, the attack's
-energy share against Iowa, among × 0.5, × 1 and × 1.5 of the first fit; × 1 kept (× 1.5 left C5–B5's
-4–8 kHz 9 dB short at mf). The per-key shelf and the knock stay as fitted before it; the per-key gains
-are refitted after it (`fit_path.py --keep-filter --keep-tilt`), as after any change to the source:
-without that, C6–B6's sustain stood 25 % loud in the mid band and its score worsened.
-
-| attack share at ff, synth − Iowa (dB) | 2–4 kHz: milestone 10 / path / + voicing | 4–8 kHz: milestone 10 / path / + voicing |
-|---|---|---|
-| C4–B4 | +3.4 / +3.0 / +2.3 | +3.3 / +2.2 / −2.5 |
-| C5–B5 | +10.9 / +9.5 / +5.9 | +12.1 / +9.4 / +2.3 |
-| C6–B6 | +8.0 / +5.7 / +7.0 | +11.3 / +7.5 / +2.3 |
-| C7+ | +0.2 / +0.3 / +0.4 | +1.1 / −2.2 / −2.8 |
-
-The score, milestone 10 → milestone 11 (the path and the voicing): better on 170 of 249 cases, the
-median 52.7 → 50.5 % (`tools/data/score_m11.json`): below C4 41.7 % (73 of 105 better), C4–B4 44.1 %
-(30 of 36), C5–B5 58.2 % (35 of 36 better, the median level), C6–B6 64.0 % (19 of 36), **C7 up worse**
-(65.6 → 68.7 %, 13 of 36): the gains' refit there, not the voicing (none at C8, and ending it at C7
-didn't help C7 up).
-
-Left: C5–B5's 1–2 kHz stays ≈ +7 dB (its partial 2, which a slope in log n corrects least). The
-attack's pp → ff change as before (F3–E4's 1–2 kHz +7 → +9 against Iowa's +14), roughness 1.2×
-Iowa's, `check_tone.py` unchanged (it fits the strike without the voicing, which doesn't change with
-dynamics).
 
 ## Knocks (`tools/fit_knock.py`)
 
@@ -675,6 +645,46 @@ weakly. Open (PLAN.md).
 **The damper's residual**, looked for again: a released C4's partials 1–4 are gone by 0.6 s; with the
 pedal up the only free strings are above F♯6, far from its partials. Still open: the duplex segments
 (the unspeaking lengths beyond the bridge, KB §5.3) are the candidate left.
+
+## Judged by ear (milestone 12; `tools/listen/`, `tools/data/listen/`)
+
+Three blind MUSHRA tests by the owner (`tools/listen/make_cross_test.py`; ratings and distances, no
+audio, in `tools/data/listen/`), each version at its reference's early level and with its own
+recordings' background:
+
+1. **Both pianos against their own recordings** (16 notes): 10d6/piano 98.8 against its recordings'
+   99.8 (not told apart); piano-model main 66.5, its milestone-7 build 77.4; the anchor 44.
+2. **A follow-up** (14 Iowa notes, milestone 7 / main / a candidate): milestone 7 73.9, main 62.7, the
+   candidate (quiet notes not cut short; the scatter only below 1.5 kHz) 62.1. The owner's ratings
+   of the 8 repeated notes agree with the first test's (r 0.96 for milestone 7, 0.81 for main); the
+   distance's ordering of the builds doesn't (rank correlation +0.07, 23 of 39 pairs).
+3. **A bisect** (10 notes, milestones 7–10 and main): over 8 middle and treble notes milestone 7
+   75.5, 8 73.8, 9 63.9, 10 63.4, main 57.0; over the 2 bass notes (E2 mf, C3 ff) 38.5, 36.5, 50.0,
+   52.5, 50.5. Milestone 9's scatter cost the middle ≈ 10 points and gained the bass ≈ 13;
+   milestone 11 cost ≈ 6; milestones 8 and 10 ≈ neutral.
+
+What changed for it:
+- **The scatter only for the bass** (`scatterShare`): a voice's sound goes through the smooth board's
+  all-pass in proportion, all of it to F3, half at F♯3, none from G3 (the board takes a direct and a
+  scattered input). The attack's roughness stays near Iowa's (1.6× over C3–C4; E3 0.06–0.07 against
+  0.07–0.08 asper). Without it E3 and F3 buzz (0.3 against 0.05–0.08) while G3 up is near Iowa's; a
+  crossfade over E3–A3 left G3 pp 40 % scattered, and the owner rated it 52 against milestone 7's 94.
+
+The owner's confirmation (6 notes, milestone 7 / main / the PR with the E3–A3 crossfade): C4 ff 71 /
+– / 70, F4 ff 65 / 58 / 64, B♭4 pp 80 / 46 / 78, F5 ff 100 / 88 / 82 (the hidden recording rated 76:
+an unreliable trial), G3 pp 94 / 52 / 52 (then moved out of the crossfade), C3 ff 43 / 58 / 58.
+- **The fitted voicing removed** (above).
+- **Quiet notes not cut short**: a partial was culled below 1 mN at the bridge and a voice ended
+  below −94 dBFS, both absolute, so a quiet note met them early (G♯6 pp, peaking at −64 dBFS, was
+  silent by 1.25 s; the test, at its reference's level, heard it cut). Now both are output levels,
+  through the key's own gain: a partial culled at −105 dBFS, a voice done at −100.
+
+Found, not fixed: the treble's pp is still weak against its mf (Iowa's step pp → mf 12–20 dB, the
+synth's strings 22–33 dB, G♯6's fundamental 37 dB): at 0.44 m/s the felt stays on a G♯6 string for
+1.4 ms, more than two periods, where KB §3.2 has the hammer thrown off by its first reflection; the
+treble hammer above the fitted keys (E5) is next. And the attack stands ≈ 5 dB less above the
+following tone than Iowa's (C4, A♯3, G4: Iowa 9–10 dB from the first 100 ms to 0.3–0.6 s), as at
+milestone 7.
 
 ## Phantom partials: the string's stretching (milestone 7, `tools/check_phantoms.py`)
 

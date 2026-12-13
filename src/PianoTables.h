@@ -320,31 +320,17 @@ inline constexpr double kStringMass[88] = {
 };
 // each key's gain from the board to the microphones (dB): tools/data/path_fit.json
 inline constexpr double kPathGainDb[88] = {
-    1.192, 0.988, 0.783, 0.579, 0.375, 0.170, -0.034, -0.238,
-    -0.443, -0.647, -0.851, -1.056, -1.260, -1.329, -1.399, -1.468,
-    -1.537, -1.607, -1.676, -1.745, -1.815, -1.884, -1.953, -2.023,
-    -2.092, -1.782, -1.472, -1.162, -0.852, -0.542, -0.232, 0.077,
-    0.387, 0.697, 1.007, 1.317, 1.627, 1.722, 1.817, 1.911,
-    2.006, 2.101, 2.196, 2.290, 2.385, 2.480, 2.575, 2.669,
-    2.764, 2.333, 1.901, 1.470, 1.039, 0.607, 0.176, -0.255,
-    -0.687, -1.118, -1.549, -1.981, -2.412, -2.248, -2.085, -1.921,
-    -1.757, -1.594, -1.430, -1.266, -1.103, -0.939, -0.775, -0.612,
-    -0.448, 0.000, 0.448, 0.896, 1.344, 1.792, 2.240, 2.688,
-    3.136, 3.584, 4.032, 4.480, 4.928, 5.376, 5.824, 6.272
-};
-// the hammer's fitted voicing: partial n's excitation x 10^(this log2 n / 20) (dB per octave of n; tools/data/voicing.json, the owner's decision, milestone 11)
-inline constexpr double kVoicingDbOct[88] = {
-    0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000,
-    0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000,
-    0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000,
-    0.000, -0.113, -0.225, -0.338, -0.450, -0.562, -0.675, -0.787,
-    -0.900, -1.012, -1.125, -1.238, -1.350, -1.404, -1.457, -1.511,
-    -1.564, -1.618, -1.671, -1.725, -1.779, -1.832, -1.886, -1.939,
-    -1.993, -1.972, -1.950, -1.929, -1.907, -1.886, -1.865, -1.843,
-    -1.822, -1.800, -1.779, -1.757, -1.736, -2.010, -2.284, -2.558,
-    -2.831, -3.105, -3.379, -3.653, -3.927, -4.200, -4.474, -4.748,
-    -5.022, -4.687, -4.352, -4.018, -3.683, -3.348, -3.013, -2.678,
-    -2.344, -2.009, -1.674, -1.339, -1.004, -0.670, -0.335, 0.000
+    0.665, 0.469, 0.273, 0.078, -0.118, -0.314, -0.510, -0.706,
+    -0.902, -1.097, -1.293, -1.489, -1.685, -1.728, -1.771, -1.814,
+    -1.857, -1.900, -1.943, -1.986, -2.029, -2.072, -2.115, -2.158,
+    -2.201, -1.834, -1.467, -1.101, -0.734, -0.367, 0.000, 0.367,
+    0.734, 1.100, 1.467, 1.834, 2.201, 2.211, 2.221, 2.231,
+    2.241, 2.251, 2.260, 2.270, 2.280, 2.290, 2.300, 2.310,
+    2.320, 1.973, 1.627, 1.280, 0.933, 0.587, 0.240, -0.107,
+    -0.453, -0.800, -1.147, -1.493, -1.840, -1.680, -1.520, -1.360,
+    -1.200, -1.040, -0.880, -0.720, -0.560, -0.400, -0.240, -0.080,
+    0.080, 0.552, 1.023, 1.495, 1.966, 2.438, 2.910, 3.381,
+    3.853, 4.324, 4.796, 5.268, 5.739, 6.211, 6.682, 7.154
 };
 // each key's own high shelf on its way to the microphones, at kRadShelfHz (dB): tools/data/path_fit.json (milestone 11)
 inline constexpr double kPathTiltDb[88] = {
@@ -364,7 +350,7 @@ inline constexpr double kRadHpHz = 99.11;      // radiation: high-pass corner (H
 inline constexpr int kRadHpStages = 2;          // its 2nd-order Butterworth sections
 inline constexpr double kRadShelfHz = 2671.2;  // radiation: high shelf
 inline constexpr double kRadShelfDb = -4.877;
-inline constexpr double kOutGain = 3.53759;      // board velocity (m/s) at the microphones to full scale
+inline constexpr double kOutGain = 3.72238;      // board velocity (m/s) at the microphones to full scale
 inline constexpr double kKnockMass = 0.03388;     // kg: the key's momentum into the board through the keybed (fitted, tools/data/knock_fit.json)
 inline constexpr double kPedalPress = 0.00765;   // kg m/s: the pedal's knock as the damper rail lifts (KB §10.15, tools/check_pedal.py)
 inline constexpr double kPedalRelease = 0.01920; // and as it lands

@@ -465,10 +465,10 @@ int main() {
     nodes[3] = f0;
     f0[0] = 48000.f;   // 1 N s
     b.clear();
-    b.process(nodes, l, r, hl, hr, 32);
+    b.process(nodes, l, r, hl, hr, z, z, 32);
     const double e0 = b.energy();
     f0[0] = 0;
-    for (int i = 0; i < 48000 / 32; ++i) { for (int k = 0; k < 32; ++k) l[k] = r[k] = 0; b.process(nodes, l, r, hl, hr, 32); }
+    for (int i = 0; i < 48000 / 32; ++i) { for (int k = 0; k < 32; ++k) l[k] = r[k] = 0; b.process(nodes, l, r, hl, hr, z, z, 32); }
     CHECK(b.energy() < e0 * 1e-3, "an impulse's ring has fallen %.0f dB after 1 s (passive)", 10 * std::log10(b.energy() / e0));
     // the voices' share of the mean-value band at each microphone is the modal part's own rms level
     bool hi = true;

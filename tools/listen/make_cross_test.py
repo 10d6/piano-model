@@ -132,7 +132,8 @@ def main():
     p.add_argument("--piano-repo", required=True, help="a 10d6/piano checkout (its ear model and render helper)")
     p.add_argument("--sal", required=True, help="the Salamander Grand Piano V3 sfz checkout")
     p.add_argument("--pm", action="append", required=True, help="name=path to piano_model_render")
-    p.add_argument("--piano", action="append", required=True, help="name=path to piano_render")
+    p.add_argument("--piano", action="append", default=[], help="name=path to piano_render (none: Iowa trials only)")
+    p.add_argument("--iowa-notes", help="the Iowa trials, e.g. 67:pp,60:ff (default: drawn)")
     p.add_argument("--trials", type=int, default=8, help="per piano")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--low-share", type=float, default=0.3, help="weight of keys below C3 (the ear is surest above)")
@@ -158,7 +159,8 @@ def main():
                 out.append(c)
         return out
 
-    iowa_cases = draw([(k, d) for (k, d) in files if d in DYN_VEL], a.trials)
+    iowa_cases = ([(int(c.split(":")[0]), c.split(":")[1]) for c in a.iowa_notes.split(",")] if a.iowa_notes
+                  else draw([(k, d) for (k, d) in files if d in DYN_VEL], a.trials))
     sal_cases = draw([(k, l) for k in range(21, 109, 3) for l in (4, 8, 13, 16)], a.trials)
 
     # each piano's recorded background: the quiet ends of its top keys' softest takes
@@ -192,13 +194,18 @@ def main():
         trials.append({"key": key, "layer": level, "name": label, "reference": mp3(ref), "stimuli": stim})
         print(f"trial {i + 1}: {piano} {label}", flush=True)
 
-    for (ik, dyn), (sk, layer) in zip(iowa_cases, sal_cases):
+    if not a.piano:
+        sal_cases = [None] * len(iowa_cases)
+    for (ik, dyn), sc in zip(iowa_cases, sal_cases):
         # piano-model against the Iowa Steinway B
         x, sr = sf.read(files[(ik, dyn)], always_2d=True)
         ref = clip(onset_trim(stereo(to48k(x, sr))))
         vs = {f"pm_{n}": clip(with_bg(match(clip(render_pm(t, ik, dyn)), ref), bg_iowa)) for n, t in (b.split("=", 1) for b in a.pm)}
         trial("piano-model", ik, dyn, f"{name(ik)} {dyn}", ref, vs)
         # 10d6/piano against the Salamander Yamaha C5
+        if sc is None:
+            continue
+        sk, layer = sc
         ref = clip(onset_trim(stereo(M.recording(sal, sk, layer))))
         vs = {f"piano_{n}": clip(with_bg(match(clip(onset_trim(stereo(P.render_note(t, sk, layer)))), ref), bg_sal))
               for n, t in (b.split("=", 1) for b in a.piano)}

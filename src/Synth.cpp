@@ -34,6 +34,12 @@ constexpr double kDamperMass = 0.025;  // kg: a damper head, its wire and lead (
 constexpr double kDamperSpeed = 0.31;
 constexpr double kLongitudinalRatio = 15;   // the first longitudinal mode over f0 (KB §2.5: 12.7-20; E1 14.6): EA = r^2 T
 constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the phantoms are the bass's, KB §10.7)
+// How much of a key's sound goes through the smooth board's scatter (milestone 12): all of it up to F3,
+// half at F#3, none from G3 (the owner's blind tests: it cures the bass's buzz and costs the middle and treble;
+// with the crossfade at E3-A3, G3 pp kept 40 % of it and rated 52 against milestone 7's 94; without it
+// E3 and F3 buzz, 0.3 asper against Iowa's 0.05-0.08, while G3 up is near Iowa's).
+double scatterShare(int key) { return std::clamp((55.0 - key) / 2.0, 0.0, 1.0); }
+
 // The hammer's speed (m/s) for a key velocity (0-1): Iowa's pp, mf and ff at 30, 64 and 110 by the
 // power law, and below pp log-linear down to the softest touch at velocity 1.
 double hammerSpeed(double vel) {
@@ -50,7 +56,11 @@ double speakingLength(int key) {
   return l48 + (1.65 - l48) * (48 - key) / 27.0;
 }  // m/s: it lands at a free fall's speed from 5 mm
 constexpr double kKeyReturnSpeed = 0.15;  // m/s: an undamped key back against its rail
-constexpr double kSilentLevel = 2e-5;  // output level (full scale = 1) below which a voice is done
+constexpr double kSilentLevel = 1e-5;  // output level (full scale = 1, -100 dB) below which a voice is done
+constexpr double kCullLevel = 5.6e-6;  // output level (-105 dB) below which a partial is culled (milestone 12:
+                                       // both were absolute, 2e-5 and 1 mN at the bridge, so a quiet note met
+                                       // them early: G#6 pp, peaking at -64 dBFS, was culled to silence by 1.25 s,
+                                       // and the listening test, at its reference's level, heard it cut short)
 constexpr double kNominalMobility = 1.5e-3;   // s/kg: the board's mean (Soundboard.h), for a voice's level
 constexpr double kWet = 0.1062;        // the room's level (synthkit's piano's)
 
@@ -138,6 +148,7 @@ struct PianoModel : Synth {
   int pedalKnockAt = 0, pedalKnockLen = 1;
   double pedalKnockF = 0;   // N
   float hiL[kControlBlock] = {}, hiR[kControlBlock] = {};
+  float scL[kControlBlock] = {}, scR[kControlBlock] = {};   // the bass's sound, through the board's scatter
   float revL[kControlBlock] = {}, revR[kControlBlock] = {}, wetL[kControlBlock] = {}, wetR[kControlBlock] = {};
 
   void defineParams(ParamBuilder& b) override {
@@ -227,7 +238,9 @@ struct PianoModel : Synth {
     runFreeStrings(ctx, n);
     const float* nodes[pm::kBoardNodes];
     for (int s = 0; s < pm::kBoardNodes; ++s) nodes[s] = node[s];
-    board.process(nodes, io.left, io.right, hiL, hiR, n);
+    board.process(nodes, io.left, io.right, hiL, hiR, scL, scR, n);
+    std::fill(scL, scL + n, 0.f);
+    std::fill(scR, scR + n, 0.f);
     for (auto& b : node) std::fill(b, b + n, 0.f);
     for (auto& b : rawF) std::fill(b, b + n, 0.f);
     ++block;
@@ -300,12 +313,15 @@ struct PianoModel : Synth {
       if (!freeStrings.active(k)) continue;
       const auto& c = keyCp[k];
       const float g = float(keyGain[k]);
+      const float sc = float(scatterShare(k + 21)), dr = 1 - sc;
       for (int i = 0; i < n; ++i) {
         const float b = g * keyF[k][i];
         node[c.n0][i] += c.w0 * b;
         node[c.n1][i] += c.w1 * b;
-        hiL[i] += c.hi[0] * b;
-        hiR[i] += c.hi[1] * b;
+        hiL[i] += dr * c.hi[0] * b;
+        hiR[i] += dr * c.hi[1] * b;
+        scL[i] += sc * c.hi[0] * b;
+        scR[i] += sc * c.hi[1] * b;
       }
     }
   }
@@ -368,17 +384,17 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
     sp.gRatio = gRatio;
+    gain = std::pow(10.0, T::kPathGainDb[i] / 20);
+    sp.floor = kCullLevel / (gain * kNominalMobility * T::kOutGain);   // the cull, as a force at this key's bridge
     // the stretching's tension on the bridge: beta r^2 pi^2 f0^2 m_s / L per sum of n^2 q^2 (per string)
     sp.phantom = sp.f0 < kPhantomTopHz
                      ? T::kPhantomBridge * kLongitudinalRatio * kLongitudinalRatio * 9.869604401089358 * sp.f0 * sp.f0 *
                            (sp.Ms / sp.strings) / speakingLength(key)
                      : 0.0;
     sp.longRatio = sp.phantom != 0 ? kLongitudinalRatio : 0.0;   // milestone 10
-    sp.voicing = T::kVoicingDbOct[i];                            // milestone 11: fitted, not physics
     sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
-    gain = std::pow(10.0, T::kPathGainDb[i] / 20);
     {   // the key's high shelf to the microphones, at the radiation's corner (tools/fit_path.py --tilt)
       const double w = 2 * 3.141592653589793 * T::kRadShelfHz / ctx.sampleRate();
       const double cw = std::cos(w), al = std::sin(w) / (2 * 0.7071), A = std::pow(10.0, T::kPathTiltDb[i] / 40);
@@ -457,6 +473,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     buf[k] = float(y);
   }
   const float g = float(gain * T::kOutGain);
+  const float sc = float(scatterShare(key)), dr = 1 - sc;   // the bass's sound through the scatter
   float* n0 = synth.node[cp.n0];
   float* n1 = synth.node[cp.n1];
   float* r0 = synth.rawF[cp.n0];
@@ -467,8 +484,10 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     const float b = g * buf[k];
     n0[k] += cp.w0 * b;
     n1[k] += cp.w1 * b;
-    out.left[k] += cp.hi[0] * b;
-    out.right[k] += cp.hi[1] * b;
+    out.left[k] += dr * cp.hi[0] * b;
+    out.right[k] += dr * cp.hi[1] * b;
+    synth.scL[k] += sc * cp.hi[0] * b;
+    synth.scR[k] += sc * cp.hi[1] * b;
   }
   if (knocking) {
     const pm::Soundboard::Coupling& c = *kc;
@@ -486,8 +505,10 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       const double y = tb0 * f + kz1;
       kz1 = tb1 * f - ta1 * y + kz2;
       kz2 = tb2 * f - ta2 * y;
-      out.left[k] += c.hi[0] * float(y);
-      out.right[k] += c.hi[1] * float(y);
+      out.left[k] += dr * c.hi[0] * float(y);
+      out.right[k] += dr * c.hi[1] * float(y);
+      synth.scL[k] += sc * c.hi[0] * float(y);
+      synth.scR[k] += sc * c.hi[1] * float(y);
     }
     if (knockAt >= knockLen) knocking = false;
   }

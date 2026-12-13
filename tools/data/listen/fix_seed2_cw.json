@@ -1,0 +1,497 @@
+{
+ "test": "listen_fix-seed2",
+ "who": "cw",
+ "date": "2026-12-13T18:08:59.689Z",
+ "ratings": [
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 74
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 39
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "pm_candA",
+   "rating": 83
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 0,
+   "key": 67,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 71
+  },
+  {
+   "trial": 1,
+   "key": 77,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 82
+  },
+  {
+   "trial": 1,
+   "key": 77,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 68
+  },
+  {
+   "trial": 1,
+   "key": 77,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 1,
+   "key": 77,
+   "layer": "ff",
+   "version": "pm_candA",
+   "rating": 57
+  },
+  {
+   "trial": 1,
+   "key": 77,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 44
+  },
+  {
+   "trial": 2,
+   "key": 60,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 45
+  },
+  {
+   "trial": 2,
+   "key": 60,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 2,
+   "key": 60,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 54
+  },
+  {
+   "trial": 2,
+   "key": 60,
+   "layer": "ff",
+   "version": "pm_candA",
+   "rating": 53
+  },
+  {
+   "trial": 2,
+   "key": 60,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 72
+  },
+  {
+   "trial": 3,
+   "key": 92,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 3,
+   "key": 92,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 75
+  },
+  {
+   "trial": 3,
+   "key": 92,
+   "layer": "pp",
+   "version": "pm_candA",
+   "rating": 30
+  },
+  {
+   "trial": 3,
+   "key": 92,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 29
+  },
+  {
+   "trial": 3,
+   "key": 92,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 6
+  },
+  {
+   "trial": 4,
+   "key": 73,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 55
+  },
+  {
+   "trial": 4,
+   "key": 73,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 73,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 87
+  },
+  {
+   "trial": 4,
+   "key": 73,
+   "layer": "mf",
+   "version": "pm_candA",
+   "rating": 87
+  },
+  {
+   "trial": 4,
+   "key": 73,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 86
+  },
+  {
+   "trial": 5,
+   "key": 63,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 77
+  },
+  {
+   "trial": 5,
+   "key": 63,
+   "layer": "mf",
+   "version": "pm_candA",
+   "rating": 61
+  },
+  {
+   "trial": 5,
+   "key": 63,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 5,
+   "key": 63,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 66
+  },
+  {
+   "trial": 5,
+   "key": 63,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 39
+  },
+  {
+   "trial": 6,
+   "key": 105,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 43
+  },
+  {
+   "trial": 6,
+   "key": 105,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 6,
+   "key": 105,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 47
+  },
+  {
+   "trial": 6,
+   "key": 105,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 16
+  },
+  {
+   "trial": 6,
+   "key": 105,
+   "layer": "mf",
+   "version": "pm_candA",
+   "rating": 27
+  },
+  {
+   "trial": 7,
+   "key": 65,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 78
+  },
+  {
+   "trial": 7,
+   "key": 65,
+   "layer": "ff",
+   "version": "pm_candA",
+   "rating": 56
+  },
+  {
+   "trial": 7,
+   "key": 65,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 33
+  },
+  {
+   "trial": 7,
+   "key": 65,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 63
+  },
+  {
+   "trial": 7,
+   "key": 65,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 8,
+   "key": 48,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 41
+  },
+  {
+   "trial": 8,
+   "key": 48,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 31
+  },
+  {
+   "trial": 8,
+   "key": 48,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 53
+  },
+  {
+   "trial": 8,
+   "key": 48,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 8,
+   "key": 48,
+   "layer": "ff",
+   "version": "pm_candA",
+   "rating": 53
+  },
+  {
+   "trial": 9,
+   "key": 40,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 65
+  },
+  {
+   "trial": 9,
+   "key": 40,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 39
+  },
+  {
+   "trial": 9,
+   "key": 40,
+   "layer": "mf",
+   "version": "pm_candA",
+   "rating": 59
+  },
+  {
+   "trial": 9,
+   "key": 40,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 42
+  },
+  {
+   "trial": 9,
+   "key": 40,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 10,
+   "key": 70,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 94
+  },
+  {
+   "trial": 10,
+   "key": 70,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 10,
+   "key": 70,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 46
+  },
+  {
+   "trial": 10,
+   "key": 70,
+   "layer": "pp",
+   "version": "pm_candA",
+   "rating": 83
+  },
+  {
+   "trial": 10,
+   "key": 70,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 67
+  },
+  {
+   "trial": 11,
+   "key": 81,
+   "layer": "mf",
+   "version": "pm_candA",
+   "rating": 89
+  },
+  {
+   "trial": 11,
+   "key": 81,
+   "layer": "mf",
+   "version": "pm_m7",
+   "rating": 88
+  },
+  {
+   "trial": 11,
+   "key": 81,
+   "layer": "mf",
+   "version": "pm_main",
+   "rating": 88
+  },
+  {
+   "trial": 11,
+   "key": 81,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 11,
+   "key": 81,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 49
+  },
+  {
+   "trial": 12,
+   "key": 55,
+   "layer": "pp",
+   "version": "pm_candA",
+   "rating": 84
+  },
+  {
+   "trial": 12,
+   "key": 55,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 12,
+   "key": 55,
+   "layer": "pp",
+   "version": "pm_main",
+   "rating": 47
+  },
+  {
+   "trial": 12,
+   "key": 55,
+   "layer": "pp",
+   "version": "pm_m7",
+   "rating": 95
+  },
+  {
+   "trial": 12,
+   "key": 55,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 79
+  },
+  {
+   "trial": 13,
+   "key": 86,
+   "layer": "ff",
+   "version": "pm_main",
+   "rating": 74
+  },
+  {
+   "trial": 13,
+   "key": 86,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 13,
+   "key": 86,
+   "layer": "ff",
+   "version": "pm_candA",
+   "rating": 47
+  },
+  {
+   "trial": 13,
+   "key": 86,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 34
+  },
+  {
+   "trial": 13,
+   "key": 86,
+   "layer": "ff",
+   "version": "pm_m7",
+   "rating": 90
+  }
+ ]
+}
