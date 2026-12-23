@@ -34,6 +34,10 @@ constexpr double kDamperMass = 0.025;  // kg: a damper head, its wire and lead (
 constexpr double kDamperSpeed = 0.31;
 constexpr double kLongitudinalRatio = 15;   // the first longitudinal mode over f0 (KB §2.5: 12.7-20; E1 14.6): EA = r^2 T
 constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the phantoms are the bass's, KB §10.7)
+// The bridge's reactance from partial to partial, re its conductance (RMS): the generated plate's own is 1.7 below
+// 500 Hz at a 2 % loss factor; at 2 (and 1 between a unison's strings) neighbouring partials beat as
+// independently as real pianos' do (tools/realism.py)
+constexpr double kReactanceSpread = 2.0, kReactancePerString = 1.0;
 // How much of a key's sound goes through the smooth board's scatter (milestone 12): all of it up to F3,
 // half at F#3, none from G3 (the owner's blind tests: it cures the bass's buzz and costs the middle and treble;
 // with the crossfade at E3-A3, G3 pp kept 40 % of it and rated 52 against milestone 7's 94; without it
@@ -316,8 +320,8 @@ struct PianoModel : Synth {
       const float sc = float(scatterShare(k + 21)), dr = 1 - sc;
       for (int i = 0; i < n; ++i) {
         const float b = g * keyF[k][i];
-        node[c.n0][i] += c.w0 * b;
-        node[c.n1][i] += c.w1 * b;
+        node[c.n0][i] += c.w0 * c.ring * b;
+        node[c.n1][i] += c.w1 * c.ring * b;
         hiL[i] += dr * c.hi[0] * b;
         hiR[i] += dr * c.hi[1] * b;
         scL[i] += sc * c.hi[0] * b;
@@ -384,6 +388,11 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
     sp.gRatio = gRatio;
+    if (ctx.choice(synth.body) == 1) {   // the board's modes pull each partial its own way (MODEL.md, *The ringing board*)
+      sp.xSpread = kReactanceSpread;
+      sp.xString = kReactancePerString;
+    }
+    sp.seed = uint32_t(key);
     gain = std::pow(10.0, T::kPathGainDb[i] / 20);
     sp.floor = kCullLevel / (gain * kNominalMobility * T::kOutGain);   // the cull, as a force at this key's bridge
     // the stretching's tension on the bridge: beta r^2 pi^2 f0^2 m_s / L per sum of n^2 q^2 (per string)
@@ -482,8 +491,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     r0[k] += cp.w0 * raw[k];
     r1[k] += cp.w1 * raw[k];
     const float b = g * buf[k];
-    n0[k] += cp.w0 * b;
-    n1[k] += cp.w1 * b;
+    n0[k] += cp.w0 * cp.ring * b;
+    n1[k] += cp.w1 * cp.ring * b;
     out.left[k] += dr * cp.hi[0] * b;
     out.right[k] += dr * cp.hi[1] * b;
     synth.scL[k] += sc * cp.hi[0] * b;
@@ -498,13 +507,13 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     for (int k = 0; k < out.frames && knockAt < knockLen; ++k, ++knockAt) {
       if (knockAt < 0) continue;
       const float f = float(knockF0 * std::sin(3.141592653589793 * (knockAt + 0.5) / knockLen));
-      k0[k] += c.w0 * f;
-      k1[k] += c.w1 * f;
       if (bridge) { synth.rawF[c.n0][k] += c.w0 * f * toRaw; synth.rawF[c.n1][k] += c.w1 * f * toRaw; }
       // the knock is under the same key: the key's own path to the microphones (its shelf) too
       const double y = tb0 * f + kz1;
       kz1 = tb1 * f - ta1 * y + kz2;
       kz2 = tb2 * f - ta2 * y;
+      k0[k] += c.w0 * c.ring * float(y);
+      k1[k] += c.w1 * c.ring * float(y);
       out.left[k] += dr * c.hi[0] * float(y);
       out.right[k] += dr * c.hi[1] * float(y);
       synth.scL[k] += sc * c.hi[0] * float(y);

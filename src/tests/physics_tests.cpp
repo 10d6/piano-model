@@ -494,6 +494,16 @@ int main() {
       worst = std::max(worst, std::abs(10 * std::log10(a / 12000) - rad.gainDb(f, 48000)));
     }
     CHECK(worst < 0.05, "the radiation filter's gain as fitted (worst %.3f dB, 60 Hz-5 kHz)", worst);
+    // the ringing board as heard: each key's level as fitted for the mean-value band, and it rings, then dies
+    {
+      double worst = 0;
+      for (int key = 21; key <= 108; ++key) {
+        const auto c = b.coupling(key);
+        worst = std::max(worst, std::fabs(20 * std::log10(double(c.ring))));
+      }
+      CHECK(b.ringModes() > 100 && b.ringModes() < 224, "the ringing board has %d modes to 5 kHz", b.ringModes());
+      CHECK(worst < 19.9, "each key's level trim within the clamp (largest %.1f dB)", worst);
+    }
     // the strings feel the board: each partial's conductance ratio averages 1 over the modal range
     bool ratio = true;
     for (int key : {30, 45, 60, 75}) {

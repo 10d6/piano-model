@@ -60,6 +60,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace pm {
 
@@ -92,6 +93,10 @@ struct StringParams {
   double Gvh = 0;          // s/kg: vertical-horizontal cross term (|Gvh| <= sqrt(Gv Gh): passive)
   double Xv = 0;           // s/kg: the vertical admittance's reactive part (> 0: spring-like)
   double Xh = 0;           // s/kg: the horizontal admittance's reactive part
+  double xSpread = 0;      // the bridge's reactance as it varies from partial to partial with the board's modes
+                           // (RMS re Gv, each polarisation its own): a partial's beating is not its neighbour's
+  double xString = 0;      // the same between a unison's strings, each on its own point of the bridge (RMS re Gv)
+  uint32_t seed = 1;       // the key's own draw of both
   bool promptTuned = true; // raise the strings by N c X so the in-phase motion sounds at f_n
   double floor = 1e-3;     // N: a partial whose every component's bridge force is below this is
                            // skipped (~ -114 dBFS at the synth's output gain)
@@ -156,6 +161,9 @@ class PianoString {
       ratio[2 * j + 1] = ratio[2 * j];
     }
     const double dt = 1.0 / sr_, h = dt / sub_;
+    uint32_t rng = s.seed * 2654435769u + 1u;
+    auto uniform = [&rng]() { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) + 0.5) * (1.0 / 16777216.0); };
+    auto normal = [&uniform]() { const double a = uniform(); return std::sqrt(-2 * std::log(a)) * std::cos(2 * kPi * uniform()); };
     int n = 0;
     while (n < kMaxModes) {
       const double k = n + 1;
@@ -171,7 +179,9 @@ class PianoString {
       const double c = 4.0 * s.f0 * s.f0 * ms_ / (stiff * stiff);
       const double gr = s.gRatio ? s.gRatio[n] : 1.0;
       kvv_[n] = c * s.Gv * gr; kvh_[n] = c * s.Gvh * gr; khh_[n] = c * s.Gh * gr;
-      const double kx = c * s.Xv, kxh = c * s.Xh;
+      const double kx = c * (s.Xv + s.Gv * s.xSpread * normal()), kxh = c * (s.Xh + s.Gv * s.xSpread * normal());
+      double own[kMaxStrings];   // rad/s
+      for (double& o : own) o = c * s.Gv * s.xString * normal();
       const double lift = s.promptTuned ? ns_ * kx : 0.0;   // rad/s
       {
         const double cOverK = ((n % 2) ? 1.0 : -1.0) / (kPi * k * stiff * stiff);   // c_n / kappa_n
@@ -185,7 +195,7 @@ class PianoString {
       yrh_[n] = (std::cos(ns_ * kxh * h) - 1) / ns_;  yih_[n] = -std::sin(ns_ * kxh * h) / ns_;
       for (int i = 0; i < nc_; ++i) {
         const double bj = s.B * (1 + s.bDev[i / 2]);
-        const double w = w_[n] * ratio[i] * std::sqrt((1 + bj * k * k) / (1 + s.B * k * k)) + lift;
+        const double w = w_[n] * ratio[i] * std::sqrt((1 + bj * k * k) / (1 + s.B * k * k)) + lift + own[i / 2];
         wc_[i][n] = w;
         const double d1 = std::exp(-sig * dt), dh = std::exp(-sig * h);
         c1_[i][n] = d1 * std::cos(w * dt); s1_[i][n] = d1 * std::sin(w * dt);

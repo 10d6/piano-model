@@ -387,7 +387,7 @@ Two choices were made by measurement (`tools/measure_path.py`, below):
 phase, below): the score (below) shows the generated modes cost
 more than they add. A generated board can't put its peaks where the Iowa board has its own, and the
 ear model scores a peak in the wrong place against the recording. On every third key, level-matched:
-milestone 3 47.5 %, the resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
+milestone 3 47.5 %, the (first) resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
 46.7 %. So the default is **Smooth**: the board's mean value at every frequency, which is what the
 path below is fitted with. **Resonant** keeps the modes (and their ring after the strike and the
 knocks) for the owner to judge by ear; its path is the smooth one's, ≈ 1–2 dB off.
@@ -425,6 +425,35 @@ where each beat falls, which a frame-by-frame comparison counts against it, and 
 delay moves a little of the attack's energy into the early window. The largest drops are the bass's
 pp cases with the largest yardsticks (D♭2 pp). Cost: the cascade (≈ 110 sections, both microphones
 in one loop, on the shared output) takes the demo from ≈ 8.5× to 8× realtime.
+
+### The ringing board (the Resonant body; `tools/realism.py`)
+
+December 2026, after the owner rated another real Steinway B 93 and the synth 74 (PLAN.md §9). Replaces the
+first resonant body, whose modes stopped at 1.1 kHz and left a hole at the crossover (fundamentals 5-14 dB down on
+most keys from C5 to E6).
+
+- **Modes to 5 kHz** (202, the same generated plate), the mean-value band above. Each microphone's weight goes as
+  sqrt(f eta), so the mean level is even, as the path was fitted with; no all-pass, so nothing is late.
+- **Loss factor 2 %** as heard (KB §4.2: 1-3 %). Scanned at 1, 2, 3 and 5 %: at 2 % the ring between the partials
+  at 60-160 ms comes nearest the real pianos' in most registers; at 5 % it is gone. What the strings feel (their
+  conductance ratio) is unchanged.
+- **Level per key**: the board's response at a key's own partials swung the keyboard by up to 14 dB. Each key is
+  trimmed to the level fitted for it (sd 4.4 -> 2.7 dB re the smooth board), so the modes colour a note without
+  making the keyboard uneven.
+- **The bridge's reactance varies from partial to partial**, RMS 2x its conductance, and 1x between a
+  unison's strings, seeded by key. The generated plate's own is 1.7x at 150-500 Hz and 0.9x at 500-1000 Hz.
+
+| ff and mf medians | smooth (default) | ringing | real pianos |
+|---|---|---|---|
+| first 20 ms re the next 80, 500-1000 Hz, E1-G2 / A2-G3 (dB) | -10.1 / -17.7 | 1.5 / 0.7 | -1.4..0.4 / -2.1..-0.3 |
+| neighbouring partials' beating, correlation, E1-G2 / A2-G3 | 0.68 / 0.84 | 0.33 / 0.37 | 0.01..0.18 / 0.08..0.35 |
+| between the partials at 60-160 ms, 1-2 kHz, A3-G4 (dB) | -70 | -58 | -48..-43 |
+| late decay, 500-1000 Hz, E1-G2 (dB/s) | +7.4 | -2.4 | -8.3..-3.3 |
+
+Over all properties the synth lies 0.97 sd outside the real pianos (smooth 1.33; a real one 0.31). Not better: the
+partials' levels are a little more uneven (A2-G3 8.5 -> 9.6 dB, real 5.5-6.3), and A3-G4 now attacks 4 dB too
+hard at 500-1000 Hz. Speed: as the smooth
+board's (its all-pass chain cost the same). The Smooth body's output is unchanged, bit for bit.
 
 ## From the board to the microphones (`src/model/Radiation.h`, `tools/fit_path.py`)
 

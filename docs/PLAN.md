@@ -320,8 +320,8 @@ sixth key E1-B♭6 x pp/mf/ff), level-matched, median %:
 **Checked, and not so**: the partials' own colour (L+R, less a smooth curve) is not the board's modes: at the
 same frequency it correlates only 0.15 between neighbouring keys, but 0.54 at the same partial number. So
 fitting a modal board to it would not work. Nor is it only the strike point (a free one per key takes the
-scatter from 5.8 to 5.1 dB). The strike's sound between the partials is not short in level either (within
-a few dB of both Steinways above 500 Hz, C4 up).
+scatter from 5.8 to 5.1 dB). (This section first said the strike's sound between the partials was not short.
+That measurement was swamped by the partials' own onsets; §9 has it right: it is 20-40 dB short from A3 up.)
 
 **The test that decides what's next**: `tools/listen/make_gap_test.py` (ten notes, about 25 minutes), with the
 recording in mono, the other real Steinway, the synth, the synth with the generated board's stereo, and the
@@ -337,3 +337,42 @@ synth with everything corrected from the recording.
 **Until then**: no fitting against the score; keep it as an alarm for regressions. **Also missing**: every
 test so far is one isolated note. What a physical model does that 10d6/piano can't (restrikes on a ringing
 string, half pedal, the pedal's coupling, continuous touch) has never been listened to in music.
+
+## 9. What a convincing piano has (22 December 2026)
+
+**The goal, by the owner: a convincing piano**, not a copy of Iowa's. His ratings of §8's test
+(`tools/data/listen/gap_seed5_*.json`, ten notes, the hidden recording found every time):
+
+| recording | another real Steinway B | recording, mono | synth, stereo | synth | synth "corrected" | anchor |
+|---|---|---|---|---|---|---|
+| 99.9 | **92.6** | 91.5 (98.4 without E5, a faulty stimulus) | 74.7 | **73.8** | 71.8 | 38.1 |
+
+- **The score is no guide.** It put the other Steinway and the synth level (48.9 and 42.5 %); he put them 19 points
+  apart. Its rank correlation with him over everything but the recording and anchor: -0.19. §8's point 1
+  ("the goal is met") holds only for the score.
+- **Stereo is not the gap** (+0.9), nor is mono a loss. §8's stereo-first is dropped.
+- **The gap is in the bass and tenor**: A#1 42, F#3 55, E4 66, C3 and E2 70; from A#4 up 85-92.
+- Swapping in the recording's gains, decays and strike cured E4 and the treble (94-100, not A#4 pp) and not the
+  bass and tenor (23-70), so what is wrong there is something else.
+
+So the question became what real pianos share and the synth lacks: `tools/realism.py`, five real pianos and the
+synth on some fifty properties. The synth lay 1.33 sd outside their range on average, a real piano against the
+others 0.31. Two causes stood out, both in the bass and tenor and both from the smooth board:
+
+1. **Its notes spoke late.** Milestone 9's all-pass phase, the cure for the buzz, delays 500-1000 Hz by
+   32-35 ms: up to F#3 the first 20 ms were 10-18 dB down against the next 80, where no real piano is
+   more than 3. A board answers at once and then rings.
+2. **Its partials beat in step.** Neighbouring partials' beating correlates 0.8-0.9 (E1-E3), in six real
+   recordings 0.03-0.39: dips that sweep through the note like a phaser. The bridge's reactance was one smooth
+   value; a real board's modes push each partial its own way.
+
+And from A3 up, **no ring after the strike**: 20-40 dB too little between the partials at 60-160 ms.
+
+**The ringing board** (MODEL.md; the Resonant body, replacing the defective one) answers all three from physics.
+It is not the default until the owner has judged it: `tools/listen/make_real_test.py`, with a harder bass
+hammer and a little room as further steps, and the other Steinway's 93 as the mark.
+
+**Next, by the same measure**: the partials' levels too uneven (9-10 dB about a smooth curve from A2 to G4, real
+pianos 5-6; the ringing board adds about 1); the bass's string too dull above 2 kHz (5-25 dB); the treble's ring
+above 2 kHz and after 200 ms, which is mostly the room's. **Tried and dropped**: moving the strike point (0.12
+stays the best up to B4, little in it above); a softer treble hammer.
