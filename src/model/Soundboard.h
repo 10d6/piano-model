@@ -163,7 +163,7 @@ class Soundboard {
         const double f = n * f0, a = std::pow(97 / f, 4), g = 1 / (1 + a * a) / (n * n);
         for (int m = 0; m < 2; ++m) {
           got += g * std::norm(double(c.w0) * ringTransfer(c.n0, m, f) + double(c.w1) * ringTransfer(c.n1, m, f));
-          want += g * c.hi[m] * c.hi[m];
+          want += g * std::pow(double(c.hi[m]), 2);
         }
       }
       if (got > 0) ringTrim_[k] = std::clamp(std::sqrt(want / got), 0.1, 10.0);
@@ -172,7 +172,7 @@ class Soundboard {
         const double f = 100 * std::pow(20.0, (i + 0.5) / 64);
         for (int m = 0; m < 2; ++m) {
           got += std::norm(double(b.w0) * ringTransfer(b.n0, m, f) + double(b.w1) * ringTransfer(b.n1, m, f));
-          want += b.hi[m] * b.hi[m];
+          want += std::pow(double(b.hi[m]), 2);
         }
       }
       if (got > 0) bedTrim_[k] = std::sqrt(want / got);
