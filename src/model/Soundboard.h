@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <vector>
 #include <cstdint>
 
 namespace pm {
@@ -54,6 +55,7 @@ struct BoardParams {
 
 class Soundboard {
  public:
+  struct Coupling { int n0 = 0, n1 = 0; float w0 = 1, w1 = 0; float hi[2] = {0, 0}; float ring = 1; };
   void prepare(double sampleRate, const BoardParams& p = {}) {
     sr_ = sampleRate;
     p_ = p;
@@ -151,32 +153,42 @@ class Soundboard {
     // and treble ≈ 10 points (of 100) while curing the bass.
     // (the sections are set with the modes above, continuing the plate's modes up to kScatterTop)
     clear();
-    // each key's level through the ringing modes, brought to the level fitted for it with the mean-value
-    // band (its path gain, tools/fit_path.py): the modes colour a note, they don't make the keyboard uneven.
-    // Over its partials, as 1/n in amplitude, above the radiation's corner; the knocks over 100 Hz-2 kHz
+    // the ringing modes' response at the microphones, every hertz, for heardGain
+    std::vector<std::complex<double>> q(nRing_);
+    grid_.assign(size_t(kBoardNodes) * 2 * kGrid, {});
+    for (int g = 0; g < kGrid; ++g) {
+      const std::complex<double> e = std::exp(std::complex<double>(0, -2 * kPiB * (g + 1) / sr_));
+      for (int m = 0; m < nRing_; ++m) {
+        const std::complex<double> p(rpr_[m], rpi_[m]);
+        q[m] = 0.5 * (1.0 / (1.0 - p * e) + 1.0 / (1.0 - std::conj(p) * e));
+      }
+      for (int s = 0; s < kBoardNodes; ++s)
+        for (int c = 0; c < 2; ++c) {
+          std::complex<double> v = 0;
+          for (int m = 0; m < nRing_; ++m) v += ringDrive_[s][m] * ringMic_[c][m] * q[m];
+          grid_[(size_t(s) * 2 + c) * kGrid + g] = std::complex<float>(v);
+        }
+    }
+    // between two nodes the modes' shares partly cancel: each key's broadband level (200 Hz to 4 kHz) made good
     for (int k = 0; k < 88; ++k) {
       ringTrim_[k] = bedTrim_[k] = 1;
-      double got = 0, want = 0;
-      const Coupling c = coupling(21 + k), b = keybed(21 + k);
-      const double f0 = 440 * std::pow(2.0, (k - 48) / 12.0);
-      for (int n = 1; n <= 16 && n * f0 < kRingTop; ++n) {
-        const double f = n * f0, a = std::pow(97 / f, 4), g = 1 / (1 + a * a) / (n * n);
-        for (int m = 0; m < 2; ++m) {
-          got += g * std::norm(double(c.w0) * ringTransfer(c.n0, m, f) + double(c.w1) * ringTransfer(c.n1, m, f));
-          want += g * std::pow(double(c.hi[m]), 2);
-        }
-      }
-      if (got > 0) ringTrim_[k] = std::clamp(std::sqrt(want / got), 0.1, 10.0);
-      got = want = 0;
-      for (int i = 0; i < 64; ++i) {
-        const double f = 100 * std::pow(20.0, (i + 0.5) / 64);
-        for (int m = 0; m < 2; ++m) {
-          got += std::norm(double(b.w0) * ringTransfer(b.n0, m, f) + double(b.w1) * ringTransfer(b.n1, m, f));
-          want += std::pow(double(b.hi[m]), 2);
-        }
-      }
-      if (got > 0) bedTrim_[k] = std::sqrt(want / got);
+      ringTrim_[k] = broadbandTrim(coupling(21 + k));
+      bedTrim_[k] = broadbandTrim(keybed(21 + k));
     }
+  }
+
+  // The gain that brings a partial at f (Hz) through the ringing modes, summed over the microphones, to the
+  // level of the mean-value band, which the path is fitted with. The plate is one random draw; a real board and
+  // its voicer leave a key's partials far more even (tools/realism.py: 5-6 dB about a smooth curve, not 9-10).
+  // The strike's ring, the partials' phases and the microphones' difference stay the board's own.
+  double heardGain(const Coupling& c, double f) const {
+    if (f >= kGrid - 1 || f < 20) return 1;
+    double got = 0, want = 0;
+    for (int m = 0; m < 2; ++m) {
+      got += std::norm(at(c.n0, m, f) * double(c.w0) + at(c.n1, m, f) * double(c.w1));
+      want += std::pow(double(c.hi[m]), 2);
+    }
+    return std::clamp(std::sqrt(want / (got * std::pow(double(c.ring), 2) + 1e-300)), 0.2, 5.0);
   }
 
   // Resonant (the ringing modes to kRingTop and the mean-value band above) or smooth (the mean-value band at every
@@ -196,7 +208,6 @@ class Soundboard {
 
   // Where key (MIDI) drives the board: two neighbouring nodes on its bridge and their weights, and
   // its share of the mean-value band at each microphone.
-  struct Coupling { int n0 = 0, n1 = 0; float w0 = 1, w1 = 0; float hi[2] = {0, 0}; float ring = 1; };
   Coupling coupling(int key) const {
     Coupling c;
     double pos;   // a fractional node index along the key's bridge
@@ -374,6 +385,25 @@ class Soundboard {
   double pr_[kBoardMaxModes] = {}, pi_[kBoardMaxModes] = {}, freq_[kBoardMaxModes] = {}, sig_[kBoardMaxModes] = {};
   double drive_[kBoardNodes][kBoardMaxModes] = {};   // psi at the node / M / sr: one sample's impulse
   double mic_[2][kBoardMaxModes] = {};
+  std::complex<double> at(int s, int c, double f) const {   // grid_ at f, linear between hertz
+    const int g = std::clamp(int(f) - 1, 0, kGrid - 2);
+    const std::complex<float>* t = &grid_[(size_t(s) * 2 + c) * kGrid + g];
+    const double w = f - 1 - g;
+    return std::complex<double>(t[0]) * (1 - w) + std::complex<double>(t[1]) * w;
+  }
+  double broadbandTrim(const Coupling& c) const {
+    double got = 0, want = 0;
+    for (int i = 0; i < 256; ++i) {
+      const double f = 200 * std::pow(20.0, (i + 0.5) / 256);
+      for (int m = 0; m < 2; ++m) {
+        got += std::norm(at(c.n0, m, f) * double(c.w0) + at(c.n1, m, f) * double(c.w1));
+        want += std::pow(double(c.hi[m]), 2);
+      }
+    }
+    return got > 0 ? std::sqrt(want / got) : 1.0;
+  }
+  static constexpr int kGrid = int(kRingTop);
+  std::vector<std::complex<float>> grid_;
   int nRing_ = 0;
   double ringTrim_[88] = {}, bedTrim_[88] = {};
   double rpr_[kRingMax] = {}, rpi_[kRingMax] = {}, ringDrive_[kBoardNodes][kRingMax] = {}, ringMic_[2][kRingMax] = {};

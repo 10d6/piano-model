@@ -501,6 +501,27 @@ int main() {
         const auto c = b.coupling(key);
         worst = std::max(worst, std::fabs(20 * std::log10(double(c.ring))));
       }
+    {   // each partial brought to the mean-value band's level through the modes: even, but not where the plate has a null
+      double worst = 0;
+      int all = 0, off = 0;
+      for (int key = 24; key <= 96; key += 3) {
+        const auto c = b.coupling(key);
+        for (int n = 1; n <= 12; ++n) {
+          const double f = n * 440 * std::pow(2.0, (key - 69) / 12.0), g = b.heardGain(c, f);
+          if (f > 4900) break;
+          double got = 0, want = 0;
+          for (int m = 0; m < 2; ++m) {
+            got += std::norm(g * c.ring * (double(c.w0) * b.ringTransfer(c.n0, m, f) + double(c.w1) * b.ringTransfer(c.n1, m, f)));
+            want += double(c.hi[m]) * double(c.hi[m]);
+          }
+          const double d = std::fabs(10 * std::log10(got / want));
+          ++all;
+          if (d > 1.5) ++off;
+          worst = std::max(worst, d);
+        }
+      }
+      CHECK(off <= all / 20, "partials through the ringing board at their fitted level (%d of %d more than 1.5 dB off, worst %.1f dB)", off, all, worst);
+    }
       CHECK(b.ringModes() > 100 && b.ringModes() < 224, "the ringing board has %d modes to 5 kHz", b.ringModes());
       CHECK(worst < 19.9, "each key's level trim within the clamp (largest %.1f dB)", worst);
     }

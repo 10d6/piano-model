@@ -38,6 +38,20 @@ constexpr double kPhantomTopHz = 523;       // stretching computed below C5 (the
 // 500 Hz at a 2 % loss factor; at 2 (and 1 between a unison's strings) neighbouring partials beat as
 // independently as real pianos' do (tools/realism.py)
 constexpr double kReactanceSpread = 2.0, kReactancePerString = 1.0;
+// The bridge drains the treble's low partials (below ~1.5 kHz) harder than the fitted table has it, which follows
+// each key's first eight partials together and left the fundamental falling at 20 dB/s at C6, where five real pianos
+// fall at 40-87 and then settle: x1 at F#4, 1.8 at D5, 3 at G#5, 4 from E6. The unisons there are twice as far apart.
+constexpr double kTrebleDrainHz = 1500;
+inline double trebleDrain(int key) {
+  constexpr double at[4] = {66, 74, 80, 88}, x[4] = {1, 1.8, 3, 4};
+  if (key <= at[0]) return 1;
+  for (int i = 0; i < 3; ++i)
+    if (key < at[i + 1]) return x[i] + (x[i + 1] - x[i]) * (key - at[i]) / (at[i + 1] - at[i]);
+  return x[3];
+}
+// s: the strike's knock. Real ones are thuds, mostly 63-500 Hz and 20 dB down by 1 kHz (KB §10.13); the 0.5 ms
+// pulse fitted below 700 Hz only was a click to 16 kHz, and grew with the touch.
+constexpr double kKnockPulse = 0.002;
 // How much of a key's sound goes through the smooth board's scatter (milestone 12): all of it up to F3,
 // half at F#3, none from G3 (the owner's blind tests: it cures the bass's buzz and costs the middle and treble;
 // with the crossfade at E3-A3, G3 pp kept 40 % of it and rated 52 against milestone 7's 94; without it
@@ -164,7 +178,7 @@ struct PianoModel : Synth {
     stiffness = b.add("string.stiffness").name("Stiffness").range(0, 400).def(100).unit("%").group("Strings");
     unison = b.add("string.unison").name("Unison").range(0, 400).def(100).unit("%").group("Strings");
     bridge = b.add("bridge.coupling").name("Bridge").range(0, 400).def(100).unit("%").group("Strings");
-    body = b.add("board.body").name("Body").choices({"Smooth", "Resonant"}).def(0).group("Soundboard");
+    body = b.add("board.body").name("Body").choices({"Smooth", "Resonant"}).def(1).group("Soundboard");
     roomMix = b.add("room.mix").name("Room").range(0, 100).def(0).unit("%").group("Room");
     roomSpace = b.add("room.space").name("Space").choices({"Room", "Chamber", "Hall", "Cathedral", "Plate"}).def(2).group("Room");
     roomDecay = b.add("room.decay").name("Decay").range(25, 400).log().def(100).unit("%").group("Room");
@@ -387,6 +401,10 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
       const double k = n + 1, f = k * sp.f0 * std::sqrt(1 + B * k * k);
       gRatio[n] = f >= synth.board.topHz() ? synth.board.highRatio(f) : synth.board.conductance(cp, f) / meanG;
     }
+    // the treble's bridge and unisons (MODEL.md, *The treble's two-stage decay*)
+    const double drain = trebleDrain(key), apart = 1 + std::clamp((key - 66) / 10.0, 0.0, 1.0);
+    for (int n = 0; n < pm::kMaxModes; ++n) gRatio[n] *= 1 + (drain - 1) / (1 + std::pow((n + 1) * sp.f0 / kTrebleDrainHz, 2));
+    for (int j = 0; j < 3; ++j) sp.detune[j] *= apart;
     sp.gRatio = gRatio;
     if (ctx.choice(synth.body) == 1) {   // the board's modes pull each partial its own way (MODEL.md, *The ringing board*)
       sp.xSpread = kReactanceSpread;
@@ -404,6 +422,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     sp.longQ = T::kLongQ;
     str.setDriveDelay(PianoModel::kDriveDelay);
     str.setup(sp);
+    if (ctx.choice(synth.body) == 1)
+      for (int n = 0; n < str.modes(); ++n) str.setHeard(n, synth.board.heardGain(cp, str.modeHz(n)));
     {   // the key's high shelf to the microphones, at the radiation's corner (tools/fit_path.py --tilt)
       const double w = 2 * 3.141592653589793 * T::kRadShelfHz / ctx.sampleRate();
       const double cw = std::cos(w), al = std::sin(w) / (2 * 0.7071), A = std::pow(10.0, T::kPathTiltDb[i] / 40);
@@ -433,7 +453,7 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     // the key's speed at the bottom: the hammer's / 5 at ff, less in proportion at softer touches,
     // where the key is eased down rather than struck (KB §3.3); the exponent is fitted
     const double keySpeed = v / kHammerKeyRatio * std::pow(v / kSpeedFF, T::kKnockExp - 1);
-    knock(kb, T::kKnockMass * keySpeed, T::kKnockTau, 0.01 * ctx.get(synth.keyNoise));
+    knock(kb, T::kKnockMass * keySpeed, kKnockPulse, 0.01 * ctx.get(synth.keyNoise));
   }
   double loss = 0;
   // dampers (KB §10.13-10.14): after key-up (and with the pedal up), once the felt has landed, one
@@ -471,11 +491,14 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     vext[k] = synth.vRing[i][t & (PianoModel::kRing - 1)] +
               float(cp.w0 * synth.freeStrings.bankVelocity(cp.n0, t) + cp.w1 * synth.freeStrings.bankVelocity(cp.n1, t));
   }
-  str.process(buf, out.frames, 1.0, vext);     // the force on the bridge (N)
-  std::copy(buf, buf + out.frames, synth.keyRaw[i]);
+  // the force on the bridge (N), and the same with each partial as the ringing board passes it on
+  const bool ringing = ctx.choice(synth.body) == 1;
+  std::fill(raw, raw + out.frames, 0.f);
+  str.process(raw, out.frames, 1.0, vext, ringing ? buf : nullptr);
+  std::copy(raw, raw + out.frames, synth.keyRaw[i]);
   // the key's own path to the microphones (milestone 11): its shelf on the sound, not the force
   for (int k = 0; k < out.frames; ++k) {
-    const double x = raw[k] = buf[k];
+    const double x = ringing ? buf[k] : raw[k];
     const double y = tb0 * x + tz1;
     tz1 = tb1 * x - ta1 * y + tz2;
     tz2 = tb2 * x - ta2 * y;
@@ -506,7 +529,8 @@ void PianoVoice::render(VoiceContext& ctx, Buffer& out) {
     const float toRaw = float(1.0 / pm::tables::kOutGain);
     for (int k = 0; k < out.frames && knockAt < knockLen; ++k, ++knockAt) {
       if (knockAt < 0) continue;
-      const float f = float(knockF0 * std::sin(3.141592653589793 * (knockAt + 0.5) / knockLen));
+      const double hs = std::sin(3.141592653589793 * (knockAt + 0.5) / knockLen);
+      const float f = float(knockF0 * 1.2732395447351628 * hs * hs);   // the half-sine's impulse, without its corners
       if (bridge) { synth.rawF[c.n0][k] += c.w0 * f * toRaw; synth.rawF[c.n1][k] += c.w1 * f * toRaw; }
       // the knock is under the same key: the key's own path to the microphones (its shelf) too
       const double y = tb0 * f + kz1;
