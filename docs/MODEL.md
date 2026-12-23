@@ -387,8 +387,8 @@ Two choices were made by measurement (`tools/measure_path.py`, below):
 phase, below): the score (below) shows the generated modes cost
 more than they add. A generated board can't put its peaks where the Iowa board has its own, and the
 ear model scores a peak in the wrong place against the recording. On every third key, level-matched:
-milestone 3 47.5 %, the resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
-46.7 %. So the default is **Smooth**: the board's mean value at every frequency, which is what the
+milestone 3 47.5 %, the (first) resonant board 51.3 % (52.3 % at a 15 % loss factor), the smooth board
+46.7 %. So the default was **Smooth** until December 2026 (*The ringing board* below: the owner's blind test, 80 against 71): the board's mean value at every frequency, which is what the
 path below is fitted with. **Resonant** keeps the modes (and their ring after the strike and the
 knocks) for the owner to judge by ear; its path is the smooth one's, ≈ 1–2 dB off.
 
@@ -425,6 +425,58 @@ where each beat falls, which a frame-by-frame comparison counts against it, and 
 delay moves a little of the attack's energy into the early window. The largest drops are the bass's
 pp cases with the largest yardsticks (D♭2 pp). Cost: the cascade (≈ 110 sections, both microphones
 in one loop, on the shared output) takes the demo from ≈ 8.5× to 8× realtime.
+
+### The ringing board (the Resonant body; `tools/realism.py`)
+
+December 2026, after the owner rated another real Steinway B 93 and the synth 74 (PLAN.md §9). Replaces the
+first resonant body, whose modes stopped at 1.1 kHz and left a hole at the crossover (fundamentals 5-14 dB down on
+most keys from C5 to E6).
+
+- **Modes to 5 kHz** (202, the same generated plate), the mean-value band above. Each microphone's weight goes as
+  sqrt(f eta), so the mean level is even, as the path was fitted with; no all-pass, so nothing is late.
+- **Loss factor 2 %** as heard (KB §4.2: 1-3 %). Scanned at 1, 2, 3 and 5 %: at 2 % the ring between the partials
+  at 60-160 ms comes nearest the real pianos' in most registers; at 5 % it is gone. What the strings feel (their
+  conductance ratio) is unchanged.
+- **Level per partial.** The plate is one random draw, and its dips at a key's own partials swung the keyboard by
+  up to 14 dB. A trim per key (the first version) evened the keys but tilted them: a fundamental in a dip lifted
+  everything above it (C4 by 8 dB: too bright; G#2 the reverse), and the owner rated those keys below the smooth
+  board's (C4 77 / 100, G#2 60 / 83, E4 76 / 92). Now each partial is brought to the mean-value band's level summed
+  over the two microphones (`Soundboard::heardGain`, within +-14 dB), on its way to the microphones only: the force
+  on the board's strings is untouched. Keys sit within 0.9 dB (sd) of their fitted level. The strike's ring, the
+  phases and the difference between the microphones stay the board's.
+- **The bridge's reactance varies from partial to partial**, RMS 2x its conductance, and 1x between a
+  unison's strings, seeded by key. The generated plate's own is 1.7x at 150-500 Hz and 0.9x at 500-1000 Hz.
+
+| ff and mf medians, first version | smooth | ringing | real pianos |
+|---|---|---|---|
+| first 20 ms re the next 80, 500-1000 Hz, E1-G2 / A2-G3 (dB) | -10.1 / -17.7 | 1.5 / 0.7 | -1.4..0.4 / -2.1..-0.3 |
+| neighbouring partials' beating, correlation, E1-G2 / A2-G3 | 0.68 / 0.84 | 0.33 / 0.37 | 0.01..0.18 / 0.08..0.35 |
+| between the partials at 60-160 ms, 1-2 kHz, A3-G4 (dB) | -70 | -58 | -48..-43 |
+| late decay, 500-1000 Hz, E1-G2 (dB/s) | +7.4 | -2.4 | -8.3..-3.3 |
+
+Over all properties the synth lay 0.97 sd outside the real pianos (smooth 1.33; a real one 0.31); with the partials
+levelled, the knock and the treble below, **0.83** (E1-G2 0.34, A2-G3 0.38, a real one there 0.30 and 0.36). Not better: the
+partials' levels are a little more uneven (A2-G3 8.5 -> 9.6 dB, real 5.5-6.3), and A3-G4 now attacks 4 dB too
+hard at 500-1000 Hz. Speed: as the smooth
+board's (its all-pass chain cost the same). 
+
+### The treble's two-stage decay
+
+The owner, playing: "the notes above C5 sound very bell like". From G#5 to D#6 the fundamental fell at 20 dB/s
+from the start and beat by 0.9 dB; in five real pianos it falls at 40-87, then settles to 12-24, and beats by
+2.7-4.3 dB. An even decay with no beating is a bell's. The bridge table follows each key's first eight partials
+together (`check_decay.py`), and the upper ones hid the fundamental.
+
+`trebleDrain` (Synth.cpp) raises the bridge's conductance below ~1.5 kHz, x1 at F#4 to x4 from E6, and the unisons
+stand up to twice as far apart (0.5 cents). ff, first 30-250 ms / 0.4-1.2 s (dB/s) and beating (dB) of the fundamental:
+
+| keys | before | after | five real pianos and Iowa |
+|---|---|---|---|
+| D5-G5 | -37 / -28 / 0.5 | -71 / -25 / 1.6 | -34..-74 / +1..-22 / 1.9..3.9 |
+| G#5-D#6 | -20 / -15 / 0.9 | -44 / -10 / 4.0 | -40..-87 / -12..-24 / 2.7..4.3 |
+| E6-C7 | -30 / -18 / 1.1 | -62 / -17 / 2.7 | -38..-111 / -22..-40 / 2.1..4.7 |
+
+Still off: the second partial at D5-G5 is 1-18 dB too strong, and the treble has too little between its partials.
 
 ## From the board to the microphones (`src/model/Radiation.h`, `tools/fit_path.py`)
 
@@ -570,7 +622,11 @@ Half-sine force pulses into the board, from momentum, nothing recorded:
   touches, struck at loud ones), its momentum's effective share through the keybed **35.8 g** and the
   exponent **1.43**, fitted to the Iowa recordings from C6 up, where every partial is above 1 kHz and
   what lies below 700 Hz in the first 80 ms is the knock and the board (less the room's floor).
-  0.5 ms (wood and hard felt: the recordings' attack is flat to rising up to 500 Hz). The fit's
+  0.5 ms (wood and hard felt: the recordings' attack is flat to rising up to 500 Hz). **Since December 2026: 2 ms and
+  raised-cosine (`kKnockPulse`), the same impulse.** The owner heard loud attacks as clicky, and this was the click:
+  fitted below 700 Hz only, the short pulse added 20-30 dB above 2 kHz to the bass's first 8 ms and an overshoot at
+  1-2 kHz up to G4, where no real piano has one, and grew with the touch. KB §10.13: real knocks lie at 63-500 Hz,
+  20 dB down by 1 kHz. With it the first 20 ms at ff are as with no knock at all above 500 Hz. The fit's
   spread between keys is ≈ 2×; it settles to within ≈ ±2 dB.
 - **The damper landing** at key-up (its landing time): a 25 g damper head at a free fall's
   0.31 m/s (from 5 mm), not fitted, through the strings into the key's own bridge nodes; 2.3 ms (felt

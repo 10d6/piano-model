@@ -1,0 +1,497 @@
+{
+ "test": "listen_board-seed6",
+ "who": "cw",
+ "date": "2026-12-23T18:46:39.370Z",
+ "ratings": [
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "board_hard",
+   "rating": 79
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 98
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "now",
+   "rating": 51
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 33
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "board",
+   "rating": 80
+  },
+  {
+   "trial": 0,
+   "key": 30,
+   "layer": "ff",
+   "version": "board_hard_room",
+   "rating": 80
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "board",
+   "rating": 77
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "now",
+   "rating": 100
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 86
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 30
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "board_hard_room",
+   "rating": 62
+  },
+  {
+   "trial": 1,
+   "key": 60,
+   "layer": "ff",
+   "version": "board_hard",
+   "rating": 62
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 31
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "now",
+   "rating": 52
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "board_hard_room",
+   "rating": 82
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "board_hard",
+   "rating": 83
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "board",
+   "rating": 83
+  },
+  {
+   "trial": 2,
+   "key": 54,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 91
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "board",
+   "rating": 76
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "board_hard_room",
+   "rating": 76
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 39
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "now",
+   "rating": 92
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 100
+  },
+  {
+   "trial": 3,
+   "key": 64,
+   "layer": "mf",
+   "version": "board_hard",
+   "rating": 76
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "now",
+   "rating": 39
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "board_hard",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 96
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "board",
+   "rating": 79
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 68
+  },
+  {
+   "trial": 4,
+   "key": 34,
+   "layer": "mf",
+   "version": "board_hard_room",
+   "rating": 80
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 33
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "board_hard_room",
+   "rating": 85
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "board",
+   "rating": 85
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 70
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "board_hard",
+   "rating": 85
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 5,
+   "key": 48,
+   "layer": "ff",
+   "version": "now",
+   "rating": 55
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 96
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "board_hard",
+   "rating": 60
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 72
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "board",
+   "rating": 60
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "now",
+   "rating": 83
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "board_hard_room",
+   "rating": 61
+  },
+  {
+   "trial": 6,
+   "key": 44,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "board_hard",
+   "rating": 84
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "now",
+   "rating": 93
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "board",
+   "rating": 87
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 80
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "board_hard_room",
+   "rating": 85
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 7,
+   "key": 58,
+   "layer": "pp",
+   "version": "other_steinway",
+   "rating": 99
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 90
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 53
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "board_hard",
+   "rating": 87
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "board",
+   "rating": 87
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "now",
+   "rating": 54
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "board_hard_room",
+   "rating": 88
+  },
+  {
+   "trial": 8,
+   "key": 40,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "board",
+   "rating": 87
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "board_hard_room",
+   "rating": 87
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "board_hard",
+   "rating": 87
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 42
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 98
+  },
+  {
+   "trial": 9,
+   "key": 76,
+   "layer": "ff",
+   "version": "now",
+   "rating": 87
+  }
+ ]
+}

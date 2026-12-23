@@ -114,7 +114,7 @@ key velocity ─► hammer speed ─► hammer: mass on felt F = K δ^p, oversam
   **generated from published statistics**: a modal plate below ≈ 1.1 kHz (0.037 modes/Hz, lowest mode
   62 Hz, mean mobility 1.6 × 10⁻³ s/kg as Ege's) and Skudrzyk's mean value above. Measured against
   the recordings, the generated modes cost more than they add: a generated board can't put its peaks
-  where the real one has them. So the default is the **smooth** board (its mean value at every
+  where the real one has them. So the default was (until §9) the **smooth** board (its mean value at every
   frequency) and the **resonant** one is an option (the Body parameter). MODEL.md has the numbers.
 - The **radiation/microphone filter** is the one stage fitted directly to the recordings, through
   the synth (`tools/measure_path.py`, `tools/fit_path.py`): a 97 Hz high-pass (24 dB/octave), a −1 dB
@@ -181,7 +181,7 @@ measurements in its PR description.
 | 1 | **One string, physically right** — *done*: modal stiff lossy string, hammer with oversampled contact, velocity → speed, one polarisation, one string. Pulled forward from 3: `tools/make_tables.py` for all 88 keys, an interim damper. Added: **one smooth hammer for the keyboard** (`tools/fit_hammer.py`), because the per-key fits are too scattered to play (MODEL.md) | Done: the strike matches hammer_fit.py to 5 × 10⁻⁷ dB; energy 10⁻¹⁰; contact times within ×1.6 of KB §10.12 per register; the pp → ff change of tone 3.6 dB RMS from Iowa as played, better than a free level per dynamic on 42 of 49 keys |
 | 2 | **Unisons and the bridge** — *done*: two polarisations, 1–3 strings coupled through the bridge (G, X, cross term), integrated directly; string and bridge losses split per key from the recordings (the KB's next step 4: worth reporting back to the research repo); unison spread, polarisations, an uneven, slightly tilted blow fitted to Iowa's two-stage decay (`tools/fit_unison.py`), checked through the synth with the research repo's own `piano_partials.py` (`tools/check_decay.py`); culling below −114 dBFS | Done: middle and treble prompt, knee and aftersound within ≈ 1–5 dB and dB/s of Iowa's, beats 0.46–0.51 Hz against 0.44–0.64; the bass still loses energy too quickly (MODEL.md); the pedalled glissando ≈ 2× natively |
 | 3 | **The whole keyboard, measured** — *done*: the measured dampers (rate and landing per key from the VCSL Steinway B's releases); the bass's too-quick decay (the polarisations split by the bridge's horizontal reactance, the measured bridge scaled per register, every partial to n = 40 scored); the perceptual score against Iowa on every key (`tools/score.py`, 10d6/piano's ear model) | Done: the bass's partials' first 20 dB and aftersound within ≈ 0.5 dB/s of Iowa's; the damper's fall within ≈ 10 % through E5; the score's baseline (MODEL.md). Not done: the damper's residual (no physical carrier in the strings; milestones 4–5); key/damper noise (needs the soundboard: milestone 4) |
-| 4 | **Soundboard, radiation, space** — *done*: a generated board (smooth by default, resonant as an option: the generated modes cost more in the score than they add, MODEL.md), the path from strings to microphones measured through the synth (`tools/measure_path.py`) and fitted (`tools/fit_path.py`: a 97 Hz high-pass, a −1 dB treble shelf, a gain per key), two microphones, the kit's room, the keys' knocks (the strike's fitted to Iowa's treble, the damper's landing from physics). The path showed what's left is at the source: the strike point moves to ≈ 0.105 / 0.09 in the treble (measured, not yet applied) and the treble hammer is 6–22 dB too bright | Done: the balance across the keyboard within ≈ 1 dB to B6 (was −2.3 to +1.0), the top octave −10.5 → −5.1 dB (better on 32 of 36 cases); overall 48.3 → 47.6 % as played, 46.4 → 45.8 % level-matched. Not met: better in every register (timbre and decay barely moved), the top octave within 3 dB; the damper's residual not in the board (milestone 6) |
+| 4 | **Soundboard, radiation, space** — *done*: a generated board (smooth by default until §9, resonant as an option: the generated modes cost more in the score than they add, MODEL.md), the path from strings to microphones measured through the synth (`tools/measure_path.py`) and fitted (`tools/fit_path.py`: a 97 Hz high-pass, a −1 dB treble shelf, a gain per key), two microphones, the kit's room, the keys' knocks (the strike's fitted to Iowa's treble, the damper's landing from physics). The path showed what's left is at the source: the strike point moves to ≈ 0.105 / 0.09 in the treble (measured, not yet applied) and the treble hammer is 6–22 dB too bright | Done: the balance across the keyboard within ≈ 1 dB to B6 (was −2.3 to +1.0), the top octave −10.5 → −5.1 dB (better on 32 of 36 cases); overall 48.3 → 47.6 % as played, 46.4 → 45.8 % level-matched. Not met: better in every register (timbre and decay barely moved), the top octave within 3 dB; the damper's residual not in the board (milestone 6) |
 | 5 | **The source, absolutely** — *first and second parts done*: (2) the hammer's felt layer, a mass on its underfelt, fitted to the absolute envelope with the change of tone (the middle's tinny attack gone; the score 49.3 → 48.2 % level-matched); (1) the sustain (the unison's spread of inharmonicity, the strings feeling the board's Re Y per partial, the bridge's conductance falling above 1.1 kHz; decays targeted by partial number), the hammer's absolute spectrum measured (`fit_hammer.py --absolute`), the strike points (measured). Left: the treble's brightness from C6 (partials 2–4 10–14 dB strong; MODEL.md); the middle's partials 2–3 still decay ≈ 3× fast | The path by partial number flat within ≈ 3 dB in every register; check_tone no worse; `score.py --compare` against milestone 4 better in C5–C8, the top octave's level within ≈ 3 dB. First part: the sustain's energy back (mid band −22 → −3 % in the middle) but the score 45.8 → 49.3 % level-matched: for the owner's ears |
 | 6 | **Pedals** — *first part done*: every key's free strings in a bank driven by the bridge (all partials to 5 kHz, each unison's strings apart as the struck ones), the struck strings driven back by the bridge (two-way, a 32-sample delay turned out per partial), the half pedal, una corda, the pedal's knock (KB §10.15: its ringing fades at 14.9 dB/s, unfitted). Left: the middle's and treble's aftersound doesn't lengthen with the pedal as VCSL's does (1.07 / 0.91 against 1.41 / 1.62) and the bass's does where VCSL's doesn't (1.44 against 0.99); the damper's residual (the duplex segments next); sostenuto is the kit's and untested by ear | `tools/check_pedal.py` against VCSL's pedal sets; KB §10.15 ringing decay; the damper's residual |
 | 7 | **Bass and variants** — *first part done*: phantom partials from the string's stretching (below C5, every string and polarisation, the bridge's share fitted to Iowa: mf and ff within 2 dB). Left: the longitudinal mode's resonance (the fitted share of 1.7 suggests it), Iowa's pp phantoms (as strong as ff's, which a square law can't give), Kawai grand and Knight upright tables, tuning presets | Phantom counts per KB §10.7; upright inharmonicity per KB §10.10 |
@@ -279,3 +279,122 @@ never decides how the model is built (§1).
   for one block, spread a key's solve over its first blocks (low partials first) or precompute the
   untuned parts in `prepare`.
 - **Iowa's licence** for a commercial release (§1).
+
+## 8. A fresh look (22 December 2026)
+
+Milestones 8-12 cost weeks and, by the owner's ears, gained the bass and nothing else over milestone 7.
+Before the next one, the question itself was tested (`tools/gap.py`; `tools/data/gap_fresh_look.json`):
+one ingredient of the real note at a time swapped into the render, beside controls. 36 notes (every
+sixth key E1-B♭6 x pp/mf/ff), level-matched, median %:
+
+| version | attack | early | sustain | all |
+|---|---|---|---|---|
+| the synth | 39.9 | 39.8 | 55.0 | **45.5** |
+| **control: another real Steinway B (VCSL)** | 38.3 | 39.0 | 53.0 | **44.1** |
+| control: Iowa's own neighbouring key, moved to pitch | 21.4 | 28.1 | 43.8 | 33.1 |
+| control: Iowa one dynamic away (the score's yardstick) | 20.9 | 21.6 | 26.1 | 22.7 |
+| + a smooth EQ per microphone | 41.7 | 37.5 | 51.3 | 45.0 |
+| + a fixed gain per partial and microphone | 38.1 | 23.4 | 46.0 | 37.9 |
+| + the recording's strike between the partials | 27.5 | 38.8 | 55.0 | 39.9 |
+| + the recording's decays | 39.9 | 37.4 | 45.3 | 40.6 |
+| + gains, decays and strike | 27.1 | 16.6 | 20.8 | 23.5 |
+
+**What it says**
+
+1. **The score's stated goal (§4: "as close to Iowa as another Steinway B is") is met**, and had never been
+   measured. The score can't take the model further: what is left in it is which partials this one take
+   makes loud, and how each one happens to decay. This does not say the synth sounds as real as a Steinway,
+   only that this score can't tell.
+2. **It rewards the average.** Real unevenness in the wrong places scores worse than none (45.5 -> 49.6 with
+   a random 5 dB per partial). That is why milestone 4 chose the smooth board over one with modes.
+3. **The synth is mono.** The smooth board gives both microphones the same signal: L/R correlation 1.00 on
+   every note, against a median near 0 for Iowa; the partials' L-R spread 0 dB against 5-7. Every listening
+   test rated it against a wide stereo reference. No milestone recorded it. A board with modes supplies the
+   difference from physics: Iowa's L-R is a fixed function of frequency that neighbouring keys share
+   (correlation 0.45 a semitone apart, 0.35 five apart, at the same frequency), and the generated plate,
+   carried to 12 kHz, gives 6.1 dB of spread with the tone's score unchanged (42.7 -> 41.8 on ten notes).
+4. **The Resonant body is defective.** Its fundamentals fall 5-14 dB on most keys from C5 to E6 (D6 ff
+   scores 93 %), around its 1.1 kHz crossover. Milestone 4 compared against that, by a score that can't judge
+   it, and it was never put to the owner's ears.
+
+**Checked, and not so**: the partials' own colour (L+R, less a smooth curve) is not the board's modes: at the
+same frequency it correlates only 0.15 between neighbouring keys, but 0.54 at the same partial number. So
+fitting a modal board to it would not work. Nor is it only the strike point (a free one per key takes the
+scatter from 5.8 to 5.1 dB). (This section first said the strike's sound between the partials was not short.
+That measurement was swamped by the partials' own onsets; §9 has it right: it is 20-40 dB short from A3 up.)
+
+**The test that decides what's next**: `tools/listen/make_gap_test.py` (ten notes, about 25 minutes), with the
+recording in mono, the other real Steinway, the synth, the synth with the generated board's stereo, and the
+synth with everything corrected from the recording.
+
+| If the owner rates | then |
+|---|---|
+| the other Steinway about as low as the synth | the tests have been asking for a copy. Stop fitting to Iowa; judge realism (is this a piano?) and playing instead |
+| the synth with stereo well above the synth | stereo first: the board's two microphones |
+| the other Steinway high, the synth low, "corrected" high | the tone is really short. Split "corrected" into gains, decays and strike by ear, and take the largest to the owner: none of the three is supplied by today's physics |
+| "corrected" low too | the swaps miss what is heard; look there before any more modelling |
+
+**Until then**: no fitting against the score; keep it as an alarm for regressions. **Also missing**: every
+test so far is one isolated note. What a physical model does that 10d6/piano can't (restrikes on a ringing
+string, half pedal, the pedal's coupling, continuous touch) has never been listened to in music.
+
+## 9. What a convincing piano has (22 December 2026)
+
+**The goal, by the owner: a convincing piano**, not a copy of Iowa's. His ratings of §8's test
+(`tools/data/listen/gap_seed5_*.json`, ten notes, the hidden recording found every time):
+
+| recording | another real Steinway B | recording, mono | synth, stereo | synth | synth "corrected" | anchor |
+|---|---|---|---|---|---|---|
+| 99.9 | **92.6** | 91.5 (98.4 without E5, a faulty stimulus) | 74.7 | **73.8** | 71.8 | 38.1 |
+
+- **The score is no guide.** It put the other Steinway and the synth level (48.9 and 42.5 %); he put them 19 points
+  apart. Its rank correlation with him over everything but the recording and anchor: -0.19. §8's point 1
+  ("the goal is met") holds only for the score.
+- **Stereo is not the gap** (+0.9), nor is mono a loss. §8's stereo-first is dropped.
+- **The gap is in the bass and tenor**: A#1 42, F#3 55, E4 66, C3 and E2 70; from A#4 up 85-92.
+- Swapping in the recording's gains, decays and strike cured E4 and the treble (94-100, not A#4 pp) and not the
+  bass and tenor (23-70), so what is wrong there is something else.
+
+So the question became what real pianos share and the synth lacks: `tools/realism.py`, five real pianos and the
+synth on some fifty properties. The synth lay 1.33 sd outside their range on average, a real piano against the
+others 0.31. Two causes stood out, both in the bass and tenor and both from the smooth board:
+
+1. **Its notes spoke late.** Milestone 9's all-pass phase, the cure for the buzz, delays 500-1000 Hz by
+   32-35 ms: up to F#3 the first 20 ms were 10-18 dB down against the next 80, where no real piano is
+   more than 3. A board answers at once and then rings.
+2. **Its partials beat in step.** Neighbouring partials' beating correlates 0.8-0.9 (E1-E3), in six real
+   recordings 0.03-0.39: dips that sweep through the note like a phaser. The bridge's reactance was one smooth
+   value; a real board's modes push each partial its own way.
+
+And from A3 up, **no ring after the strike**: 20-40 dB too little between the partials at 60-160 ms.
+
+**The ringing board** (MODEL.md; the Resonant body, replacing the defective one) answers all three from physics.
+It is not the default until the owner has judged it: `tools/listen/make_real_test.py`, with a harder bass
+hammer and a little room as further steps, and the other Steinway's 93 as the mark.
+
+**Next, by the same measure**: the partials' levels too uneven (9-10 dB about a smooth curve from A2 to G4, real
+pianos 5-6; the ringing board adds about 1); the bass's string too dull above 2 kHz (5-25 dB); the treble's ring
+above 2 kHz and after 200 ms, which is mostly the room's. **Tried and dropped**: moving the strike point (0.12
+stays the best up to B4, little in it above); a softer treble hammer.
+
+### The ringing board, judged (23 December 2026)
+
+Ten notes (`tools/data/listen/board_seed6_*.json`):
+
+| other Steinway | ringing board | + harder bass hammer | + a little room | smooth (the default then) | anchor |
+|---|---|---|---|---|---|
+| 92.4 | **80.1** | 80.3 | 78.6 | 70.6 | 48.1 |
+
+F#1, A#1, E2, C3 and F#3 gained 28-40 points each; G#2, C4 and E4 lost 16-23 to the level trim's tilt (MODEL.md),
+since fixed. **The ringing board is the default.** The harder hammer and the room made no difference overall
+and are not in it. (Ratings of the same build on the same note moved by up to 26 points between the two tests: judge by
+means, not single notes.)
+
+Playing it, the owner found the **loud attacks clicky** (the key's knock, a 0.5 ms pulse: now a 2 ms thud) and the
+notes **above C5 bell-like** (the fundamental's single slow decay: now two-stage). Both in MODEL.md.
+**The next test** puts this build against the last one: `make_real_test.py --seed 7`, five of ten notes from A#4 up,
+with a little room as a third version, since what the treble still lacks most is sound between its partials.
+The test page now starts a sound from its attack on a click and stops it on the next.
+
+**Next**: the partials' levels (A2-G5 8-9 dB about a smooth curve, real 4-6), the treble's between-partials sound, and
+a test in music.
