@@ -28,6 +28,8 @@ comes after.
   `data/struck_string_measurements/`; Iowa audio in `audio/iowa_mis/piano/`).
   Clone it beside this repo; never copy its audio here. Generated tables
   record the research commit they came from.
+- **The goal is a convincing piano, not a copy of Iowa's** (the owner's decision, PLAN.md §9): what counts is
+  what real pianos share (`tools/realism.py`) and the owner's blind ratings, with another real Steinway B (93) as the mark.
 - **Reference piano**: the Iowa MIS Steinway B; VCSL pianos (CC0) second.
 - **The plugin is what counts; the browser is a demo** (for quick development and for players to
   preview sounds). Performance is always worth improving, but never shape the model, its tools or
@@ -109,6 +111,8 @@ python3 -I tools/check_roughness.py ../instrument-research build   # the attack'
 python3 -I tools/listen/make_cross_test.py --research ../instrument-research --piano-repo ../10d6/piano --sal ../10d6/salamander --pm main=build/piano_model_render --pm old=<old build> --piano main=<10d6/piano build>/piano_render --out /tmp/listen/listen_cross.html   # blind test, both pianos (page and audio stay out of the repo)
 python3 -I tools/gap.py ../instrument-research build --vcsl=../vcsl   # where the gap is: the real note's ingredients swapped in, with controls (another real Steinway B; PLAN.md §8), ~10 min
 python3 -I tools/listen/make_gap_test.py --research ../instrument-research --vcsl ../vcsl --build build --out /tmp/listen/listen_gap.html   # its blind test (VCSL: instrument-research's tools/fetch_vcsl_pianos.sh)
+python3 -I tools/realism.py ../instrument-research build --vcsl=../vcsl --cache=/tmp/real.csv   # where the synth falls outside what five real pianos do (PLAN.md §9): the guide to what's next; ~8 min, then ~1
+python3 -I tools/listen/make_real_test.py --research ../instrument-research --vcsl ../vcsl --out /tmp/listen/listen_board.html --pm now=build --pm 'ring=build|{"board.body":1}'   # blind test of builds and settings, another real Steinway as the mark
 python3 -I tools/listen/analyze.py /tmp/listen/listen_cross.json results.json   # ratings against the distance, each piano apart
 python3 -I tools/score.py ../instrument-research build --json=x.json   # perceptual score, every Iowa key x pp/mf/ff (~20 min)
 python3 -I tools/score.py --compare tools/data/score_m11.json x.json   # against the last milestone's score

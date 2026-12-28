@@ -1,0 +1,497 @@
+{
+ "test": "listen_gap-seed5",
+ "who": "cw",
+ "date": "2026-12-23T04:51:22.079Z",
+ "ratings": [
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 100
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "synth",
+   "rating": 70
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 32
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "synth_stereo",
+   "rating": 70
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "recording_mono",
+   "rating": 93
+  },
+  {
+   "trial": 0,
+   "key": 48,
+   "layer": "ff",
+   "version": "synth_corrected",
+   "rating": 70
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 98
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "synth",
+   "rating": 55
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 27
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "synth_stereo",
+   "rating": 56
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "synth_corrected",
+   "rating": 23
+  },
+  {
+   "trial": 1,
+   "key": 54,
+   "layer": "ff",
+   "version": "recording_mono",
+   "rating": 97
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "recording_mono",
+   "rating": 100
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "synth_corrected",
+   "rating": 64
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 92
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 71
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 99
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "synth",
+   "rating": 70
+  },
+  {
+   "trial": 2,
+   "key": 40,
+   "layer": "mf",
+   "version": "synth_stereo",
+   "rating": 70
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "recording_mono",
+   "rating": 98
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "synth",
+   "rating": 42
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "synth_corrected",
+   "rating": 38
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 43
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 91
+  },
+  {
+   "trial": 3,
+   "key": 34,
+   "layer": "mf",
+   "version": "synth_stereo",
+   "rating": 47
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 39
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "synth",
+   "rating": 85
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 62
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "synth_stereo",
+   "rating": 84
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "recording_mono",
+   "rating": 100
+  },
+  {
+   "trial": 4,
+   "key": 82,
+   "layer": "ff",
+   "version": "synth_corrected",
+   "rating": 99
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "recording_mono",
+   "rating": 29
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 16
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "synth_stereo",
+   "rating": 89
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "synth",
+   "rating": 89
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "synth_corrected",
+   "rating": 100
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 5,
+   "key": 76,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 98
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "synth_corrected",
+   "rating": 70
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "other_steinway",
+   "rating": 97
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "synth",
+   "rating": 92
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "anchor",
+   "rating": 52
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "recording_mono",
+   "rating": 100
+  },
+  {
+   "trial": 6,
+   "key": 70,
+   "layer": "pp",
+   "version": "synth_stereo",
+   "rating": 91
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "anchor",
+   "rating": 35
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "synth_stereo",
+   "rating": 73
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "synth_corrected",
+   "rating": 94
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "recording_mono",
+   "rating": 100
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "other_steinway",
+   "rating": 94
+  },
+  {
+   "trial": 7,
+   "key": 64,
+   "layer": "mf",
+   "version": "synth",
+   "rating": 66
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 29
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "synth_corrected",
+   "rating": 60
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "recording_mono",
+   "rating": 100
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "synth",
+   "rating": 83
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "synth_stereo",
+   "rating": 84
+  },
+  {
+   "trial": 8,
+   "key": 60,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 96
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "recording",
+   "rating": 100
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "other_steinway",
+   "rating": 98
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "synth_stereo",
+   "rating": 83
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "anchor",
+   "rating": 37
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "synth",
+   "rating": 86
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "recording_mono",
+   "rating": 98
+  },
+  {
+   "trial": 9,
+   "key": 86,
+   "layer": "ff",
+   "version": "synth_corrected",
+   "rating": 100
+  }
+ ]
+}

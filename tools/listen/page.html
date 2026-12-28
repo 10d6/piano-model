@@ -38,8 +38,10 @@
     <p>Each trial is one piano note. <b>Reference</b> is a recording of a real grand (two different grands appear across the trials; judge each version only against its own trial's reference). Rate each of the
       numbered versions on how close it sounds to the reference, from 0 (nothing like it) to 100
       (can't tell them apart). One of them is the reference itself, so give that 100 if you find it.</p>
-    <p>Switch between versions as often as you like: playback carries on from the same point. Use
-      headphones, at a fixed comfortable volume. About 10–15 minutes.</p>
+    <p>Click a sound to start it, and click it again to stop it. Every start is from the beginning of the note, so
+      clicking from one version to the next compares their attacks; tick <b>carry on mid-note</b> to compare how they
+      ring instead. Keys: <b>R</b> for the reference, <b>1–9</b> for the versions, <b>space</b> to stop. Use
+      headphones, at a fixed comfortable volume.</p>
     <div class="bar"><label>Your name or initials <input id="who" autocomplete="off"></label>
       <button class="primary" id="begin">Start</button></div>
   </section>
@@ -50,7 +52,8 @@
       <b id="title"></b>
       <button id="ref">Reference</button>
       <button id="stop">Stop</button>
-      <label class="muted"><input type="checkbox" id="loop" checked> loop</label>
+      <label class="muted"><input type="checkbox" id="loop"> loop</label>
+      <label class="muted"><input type="checkbox" id="carry"> carry on mid-note</label>
     </div>
     <div class="scale"><div></div><div><span>0 nothing like it</span><span>50</span><span>100 identical</span></div><div></div></div>
     <div id="rows"></div>
@@ -91,16 +94,20 @@ function play(i) {
   if (!ctx) return;
   const dur = buffers[0].duration;
   let pos = 0;
-  if (src) { pos = (ctx.currentTime - t0) % dur; if (!$("loop").checked && ctx.currentTime - t0 >= dur) pos = 0; }
+  if (src && $("carry").checked) { pos = (ctx.currentTime - t0) % dur; if (!$("loop").checked && ctx.currentTime - t0 >= dur) pos = 0; }
   if (src) { const g = gain, s = src; g.gain.setTargetAtTime(0, ctx.currentTime, 0.005); s.stop(ctx.currentTime + 0.03); }
   src = ctx.createBufferSource(); src.buffer = buffers[i]; src.loop = $("loop").checked;
-  gain = ctx.createGain(); gain.gain.value = 0; gain.gain.setTargetAtTime(1, ctx.currentTime, 0.005);
+  gain = ctx.createGain();   // from the start: at once, or the fade would soften the attack
+  if (pos > 0) { gain.gain.value = 0; gain.gain.setTargetAtTime(1, ctx.currentTime, 0.005); }
   src.connect(gain).connect(ctx.destination);
   src.start(ctx.currentTime, pos);
   t0 = ctx.currentTime - pos; cur = i;
   const me = src; src.onended = () => { if (src === me) { src = null; cur = -1; mark(); } };
   mark();
 }
+
+// a sound's button or key: start it, or stop it if it is the one playing
+function toggle(i) { if (src && cur === i) stop(); else play(i); }
 
 function mark() {
   document.querySelectorAll("[data-play]").forEach(b => b.classList.toggle("on", +b.dataset.play === cur));
@@ -120,7 +127,7 @@ function show(i) {
     r.innerHTML = `<button data-play="${j + 1}">${j + 1}</button><input type="range" min="0" max="100" step="1" value="${v ?? 50}" aria-label="rating for version ${j + 1}"><span class="val">${v ?? "–"}</span>`;
     const inp = r.querySelector("input"), val = r.querySelector(".val");
     inp.oninput = () => { state.ratings[k] = +inp.value; val.textContent = inp.value; save(); hint(); };
-    r.querySelector("button").onclick = () => play(j + 1);
+    r.querySelector("button").onclick = () => toggle(j + 1);
     rows.appendChild(r);
   });
   $("back").disabled = i === 0;
@@ -150,7 +157,7 @@ $("begin").onclick = async () => {
   $("intro").hidden = true; $("trial").hidden = false;
   show(0);
 };
-$("ref").onclick = () => play(0);
+$("ref").onclick = () => toggle(0);
 $("stop").onclick = stop;
 $("back").onclick = () => { if (trial > 0) show(trial - 1); };
 $("next").onclick = () => {
@@ -168,10 +175,10 @@ $("copy").onclick = async () => {
   catch (e) { try { document.execCommand("copy"); $("copied").textContent = "Copied."; } catch (e2) { $("copied").textContent = "Select the text and copy it."; } }
 };
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
-  if (e.key === "r") play(0);
+  if (e.repeat || (e.target.tagName === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox")) return;
+  if (e.key === "r") toggle(0);
   else if (e.key === " ") { e.preventDefault(); stop(); }
-  else if (/^[1-9]$/.test(e.key) && $("trial").hidden === false) { const n = +e.key; if (n < buffers.length) play(n); }
+  else if (/^[1-9]$/.test(e.key) && $("trial").hidden === false) { const n = +e.key; if (n < buffers.length) toggle(n); }
 });
 </script>
 </body>

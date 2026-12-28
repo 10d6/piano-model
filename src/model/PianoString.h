@@ -60,6 +60,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace pm {
 
@@ -92,6 +93,10 @@ struct StringParams {
   double Gvh = 0;          // s/kg: vertical-horizontal cross term (|Gvh| <= sqrt(Gv Gh): passive)
   double Xv = 0;           // s/kg: the vertical admittance's reactive part (> 0: spring-like)
   double Xh = 0;           // s/kg: the horizontal admittance's reactive part
+  double xSpread = 0;      // the bridge's reactance as it varies from partial to partial with the board's modes
+                           // (RMS re Gv, each polarisation its own): a partial's beating is not its neighbour's
+  double xString = 0;      // the same between a unison's strings, each on its own point of the bridge (RMS re Gv)
+  uint32_t seed = 1;       // the key's own draw of both
   bool promptTuned = true; // raise the strings by N c X so the in-phase motion sounds at f_n
   double floor = 1e-3;     // N: a partial whose every component's bridge force is below this is
                            // skipped (~ -114 dBFS at the synth's output gain)
@@ -156,6 +161,9 @@ class PianoString {
       ratio[2 * j + 1] = ratio[2 * j];
     }
     const double dt = 1.0 / sr_, h = dt / sub_;
+    uint32_t rng = s.seed * 2654435769u + 1u;
+    auto uniform = [&rng]() { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) + 0.5) * (1.0 / 16777216.0); };
+    auto normal = [&uniform]() { const double a = uniform(); return std::sqrt(-2 * std::log(a)) * std::cos(2 * kPi * uniform()); };
     int n = 0;
     while (n < kMaxModes) {
       const double k = n + 1;
@@ -171,7 +179,9 @@ class PianoString {
       const double c = 4.0 * s.f0 * s.f0 * ms_ / (stiff * stiff);
       const double gr = s.gRatio ? s.gRatio[n] : 1.0;
       kvv_[n] = c * s.Gv * gr; kvh_[n] = c * s.Gvh * gr; khh_[n] = c * s.Gh * gr;
-      const double kx = c * s.Xv, kxh = c * s.Xh;
+      const double kx = c * (s.Xv + s.Gv * s.xSpread * normal()), kxh = c * (s.Xh + s.Gv * s.xSpread * normal());
+      double own[kMaxStrings];   // rad/s
+      for (double& o : own) o = c * s.Gv * s.xString * normal();
       const double lift = s.promptTuned ? ns_ * kx : 0.0;   // rad/s
       {
         const double cOverK = ((n % 2) ? 1.0 : -1.0) / (kPi * k * stiff * stiff);   // c_n / kappa_n
@@ -185,7 +195,7 @@ class PianoString {
       yrh_[n] = (std::cos(ns_ * kxh * h) - 1) / ns_;  yih_[n] = -std::sin(ns_ * kxh * h) / ns_;
       for (int i = 0; i < nc_; ++i) {
         const double bj = s.B * (1 + s.bDev[i / 2]);
-        const double w = w_[n] * ratio[i] * std::sqrt((1 + bj * k * k) / (1 + s.B * k * k)) + lift;
+        const double w = w_[n] * ratio[i] * std::sqrt((1 + bj * k * k) / (1 + s.B * k * k)) + lift + own[i / 2];
         wc_[i][n] = w;
         const double d1 = std::exp(-sig * dt), dh = std::exp(-sig * h);
         c1_[i][n] = d1 * std::cos(w * dt); s1_[i][n] = d1 * std::sin(w * dt);
@@ -195,6 +205,7 @@ class PianoString {
     }
     for (int i = n; i < nModes_; ++i) clearMode(i);
     nModes_ = n;
+    for (double& g : heard_) g = 0;
     top_ = std::min(top_, nModes_);
   }
 
@@ -243,6 +254,10 @@ class PianoString {
   }
   void setExtraLoss(double sigma) { setExtraLoss(sigma, sigma); }
 
+  // Partial n's (0-based) gain in process's `heard` output; 1 after setup.
+  void setHeard(int n, double gain) { heard_[n] = gain - 1; }
+  double modeHz(int n) const { return w_[n] / (2 * kPi); }
+
   // The delay (samples) of the bridge velocity process() is given; each partial's drive is turned
   // forward by e^{i w D}, exact for what lies near the partial's own frequency (all a mode responds to).
   void setDriveDelay(int samples) { driveDelay_ = samples; }
@@ -251,17 +266,22 @@ class PianoString {
   // vExt (optional): the bridge's velocity at this key from every other string (m/s), D samples old
   // (setDriveDelay): it drives each string's partials as the unison's strings drive each other
   // (milestone 6: what the pedal's free strings give back).
-  void process(float* out, int n, double gain, const float* vExt = nullptr) {
+  // heard (optional): the same output with each partial x its setHeard gain, for the way to the microphones.
+  void process(float* out, int n, double gain, const float* vExt = nullptr, float* heard = nullptr) {
     for (int i = 0; i < n; ++i) {
       double y;
       const bool striking = hammerOn_;
       if (striking) y = stepStrike();
       else y = stepFree();
+      double colour = 0;
+      if (heard)
+        for (int m = 0; m < top_; ++m) colour += heard_[m] * y_[m];
       if (sp_.phantom != 0) y += stretching(!striking);   // the state as the output saw it
       if (nLong_ > 0) y += longitudinal();
       if (vExt && vExt[i] != 0) drive(vExt[i] / scale_);   // the state is stored over scale_
       scale_ *= extra_;
       out[i] += float(gain * scale_ * y);
+      if (heard) heard[i] += float(gain * scale_ * (y + colour));
     }
     if (!hammerOn_) cull();
   }
@@ -632,6 +652,7 @@ class PianoString {
   int nModes_ = 0, ns_ = 1, nc_ = 2, top_ = 0;
   double ms_ = 0.02, hOut_ = 0;
   // per partial
+  double heard_[kMaxModes] = {};   // each partial's gain on the way to the microphones, less 1
   double w_[kMaxModes] = {}, phi_[kMaxModes] = {}, kappa_[kMaxModes] = {};
   double kvv_[kMaxModes] = {}, kvh_[kMaxModes] = {}, khh_[kMaxModes] = {};       // c_n G (1/s)
   double xr1_[kMaxModes] = {}, xi1_[kMaxModes] = {}, xrh_[kMaxModes] = {}, xih_[kMaxModes] = {};   // exact reactive step:
