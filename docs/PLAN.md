@@ -279,3 +279,61 @@ never decides how the model is built (§1).
   for one block, spread a key's solve over its first blocks (low partials first) or precompute the
   untuned parts in `prepare`.
 - **Iowa's licence** for a commercial release (§1).
+
+## 8. A fresh look (22 December 2026)
+
+Milestones 8-12 cost weeks and, by the owner's ears, gained the bass and nothing else over milestone 7.
+Before the next one, the question itself was tested (`tools/gap.py`; `tools/data/gap_fresh_look.json`):
+one ingredient of the real note at a time swapped into the render, beside controls. 36 notes (every
+sixth key E1-B♭6 x pp/mf/ff), level-matched, median %:
+
+| version | attack | early | sustain | all |
+|---|---|---|---|---|
+| the synth | 39.9 | 39.8 | 55.0 | **45.5** |
+| **control: another real Steinway B (VCSL)** | 38.3 | 39.0 | 53.0 | **44.1** |
+| control: Iowa's own neighbouring key, moved to pitch | 21.4 | 28.1 | 43.8 | 33.1 |
+| control: Iowa one dynamic away (the score's yardstick) | 20.9 | 21.6 | 26.1 | 22.7 |
+| + a smooth EQ per microphone | 41.7 | 37.5 | 51.3 | 45.0 |
+| + a fixed gain per partial and microphone | 38.1 | 23.4 | 46.0 | 37.9 |
+| + the recording's strike between the partials | 27.5 | 38.8 | 55.0 | 39.9 |
+| + the recording's decays | 39.9 | 37.4 | 45.3 | 40.6 |
+| + gains, decays and strike | 27.1 | 16.6 | 20.8 | 23.5 |
+
+**What it says**
+
+1. **The score's stated goal (§4: "as close to Iowa as another Steinway B is") is met**, and had never been
+   measured. The score can't take the model further: what is left in it is which partials this one take
+   makes loud, and how each one happens to decay. This does not say the synth sounds as real as a Steinway,
+   only that this score can't tell.
+2. **It rewards the average.** Real unevenness in the wrong places scores worse than none (45.5 -> 49.6 with
+   a random 5 dB per partial). That is why milestone 4 chose the smooth board over one with modes.
+3. **The synth is mono.** The smooth board gives both microphones the same signal: L/R correlation 1.00 on
+   every note, against a median near 0 for Iowa; the partials' L-R spread 0 dB against 5-7. Every listening
+   test rated it against a wide stereo reference. No milestone recorded it. A board with modes supplies the
+   difference from physics: Iowa's L-R is a fixed function of frequency that neighbouring keys share
+   (correlation 0.45 a semitone apart, 0.35 five apart, at the same frequency), and the generated plate,
+   carried to 12 kHz, gives 6.1 dB of spread with the tone's score unchanged (42.7 -> 41.8 on ten notes).
+4. **The Resonant body is defective.** Its fundamentals fall 5-14 dB on most keys from C5 to E6 (D6 ff
+   scores 93 %), around its 1.1 kHz crossover. Milestone 4 compared against that, by a score that can't judge
+   it, and it was never put to the owner's ears.
+
+**Checked, and not so**: the partials' own colour (L+R, less a smooth curve) is not the board's modes: at the
+same frequency it correlates only 0.15 between neighbouring keys, but 0.54 at the same partial number. So
+fitting a modal board to it would not work. Nor is it only the strike point (a free one per key takes the
+scatter from 5.8 to 5.1 dB). The strike's sound between the partials is not short in level either (within
+a few dB of both Steinways above 500 Hz, C4 up).
+
+**The test that decides what's next**: `tools/listen/make_gap_test.py` (ten notes, about 25 minutes), with the
+recording in mono, the other real Steinway, the synth, the synth with the generated board's stereo, and the
+synth with everything corrected from the recording.
+
+| If the owner rates | then |
+|---|---|
+| the other Steinway about as low as the synth | the tests have been asking for a copy. Stop fitting to Iowa; judge realism (is this a piano?) and playing instead |
+| the synth with stereo well above the synth | stereo first: the board's two microphones |
+| the other Steinway high, the synth low, "corrected" high | the tone is really short. Split "corrected" into gains, decays and strike by ear, and take the largest to the owner: none of the three is supplied by today's physics |
+| "corrected" low too | the swaps miss what is heard; look there before any more modelling |
+
+**Until then**: no fitting against the score; keep it as an alarm for regressions. **Also missing**: every
+test so far is one isolated note. What a physical model does that 10d6/piano can't (restrikes on a ringing
+string, half pedal, the pedal's coupling, continuous touch) has never been listened to in music.
